@@ -68,6 +68,7 @@ impl TabLabels {
                 let button = Button::new("➕Add new");
                 if ui.add_enabled(enabled, button).clicked() {
                     self.cache.insert(new.to_owned(), LabelEntry::new(new));
+                    self.needs_sync = true;
                     self.new.clear();
                 }
 
