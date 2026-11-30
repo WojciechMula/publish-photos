@@ -109,8 +109,7 @@ fn main() -> Result<(), Error> {
         let dst = dst_dir.join(format!("{n}.jpg"));
 
         println!("copying {} to {}", src.display(), dst.display());
-        let buf = std::fs::read(src)?;
-        std::fs::write(dst, buf)?;
+        std::fs::copy(src, dst)?;
     }
 
     for post in db.posts.iter().filter(pred) {

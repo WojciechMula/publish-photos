@@ -98,8 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + 'static>> {
             if src.exists() {
                 let dst = dst_dir.join(&stem);
                 println!("cp {} {}", src.display(), dst.display());
-                let data = std::fs::read(src)?;
-                std::fs::write(dst, data)?;
+                std::fs::copy(src, dst)?;
 
                 found = true;
                 break;
