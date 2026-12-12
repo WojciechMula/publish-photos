@@ -2892,7 +2892,6 @@ dependencies = [
 name = "photos"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "clap",
  "const_format",
  "db",
@@ -2905,7 +2904,6 @@ dependencies = [
  "log",
  "query",
  "serde",
- "toml",
  "url",
 ]
 

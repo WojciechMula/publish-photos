@@ -13,7 +13,6 @@ pub struct Style {
     pub tag_active_bg: Color32,
     pub tag_active_fg: Color32,
     pub tag_hovered_bg: Color32,
-    pub tag_hovered_fg: Color32,
     pub tag_highlight_fg: Color32,
     pub tag_disabled_bg: Color32,
     pub tag_disabled_fg: Color32,
@@ -31,7 +30,6 @@ pub struct ImageStyle {
     pub preview_width: f32,
     pub thumbnail_width: f32,
     pub overlay: OverlayStyle,
-    pub inactive: Color32,
 }
 
 impl PartialEq for ImageStyle {
@@ -40,7 +38,6 @@ impl PartialEq for ImageStyle {
             && self.preview_width == other.preview_width
             && self.thumbnail_width == other.thumbnail_width
             && self.overlay == other.overlay
-            && self.inactive == other.inactive
     }
 }
 
@@ -49,7 +46,6 @@ impl Eq for ImageStyle {}
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq, Debug)]
 pub struct ButtonStyle {
     pub save: Color32,
-    pub remove: Color32,
     pub discard: Color32,
     pub publish: Color32,
     pub save_database: Color32,
@@ -69,7 +65,6 @@ impl Default for Style {
             tag_active_bg: crate::colors::LIGHT_SKY_BLUE,
             tag_active_fg: Color32::BLACK,
             tag_hovered_bg: crate::colors::LIGHT_STEEL_BLUE,
-            tag_hovered_fg: Color32::BLACK,
             tag_highlight_fg: crate::colors::RED1,
             tag_disabled_bg: crate::colors::GRAY50,
             tag_disabled_fg: crate::colors::GRAY30,
@@ -91,7 +86,6 @@ impl Default for ImageStyle {
             preview_width: 400.0,
             thumbnail_width: 200.0,
             overlay: OverlayStyle::default(),
-            inactive: Color32::from_gray(128),
         }
     }
 }
@@ -111,7 +105,6 @@ impl Default for ButtonStyle {
         Self {
             publish: Color32::DARK_GREEN,
             save: Color32::DARK_GREEN,
-            remove: Color32::RED,
             discard: Color32::RED,
             save_database: Color32::RED,
         }

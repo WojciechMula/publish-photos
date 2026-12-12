@@ -167,11 +167,11 @@ impl TabSpecies {
             .key(Key::ArrowLeft, Message::SelectNextExample.into())
     }
 
-    pub fn load(&mut self, _db_id: &str, storage: &dyn eframe::Storage) {
+    pub fn load(&mut self, storage: &dyn eframe::Storage) {
         self.search_box.load(storage);
     }
 
-    pub fn save(&self, _db_id: &str, storage: &mut dyn eframe::Storage) {
+    pub fn save(&self, storage: &mut dyn eframe::Storage) {
         self.search_box.save(storage);
     }
 

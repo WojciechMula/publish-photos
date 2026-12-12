@@ -25,10 +25,6 @@ impl ImageCache {
         }
     }
 
-    pub fn is_cached(&self, uri: &String) -> bool {
-        self.loaded.contains_key(uri)
-    }
-
     pub fn get(&self, uri: &String) -> Option<&CacheEntry> {
         self.loaded.get(uri)
     }

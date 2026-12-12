@@ -17,8 +17,6 @@ use crate::TranslatedTag;
 use crate::TranslatedTagsView;
 use crate::Translation;
 use crate::Version;
-use crate::tag_hints::Builder;
-use crate::tag_hints::TagHints;
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -50,9 +48,6 @@ pub struct Database {
     species2index: BTreeMap<SpeciesId, SpeciesIndex>,
 
     #[serde(skip)]
-    pub tag_hints: TagHints,
-
-    #[serde(skip)]
     saved_version: Version,
 
     #[serde(skip)]
@@ -68,7 +63,6 @@ struct CacheVersion {
     tags_views_posts: u64,
     tags_views_tag_translations: u64,
     tags_views_tag_groups: u64,
-    tag_hints: u64,
     species_lookup: u64,
 }
 
@@ -80,7 +74,6 @@ impl Default for CacheVersion {
             tags_views_posts: u64::MAX,
             tags_views_tag_translations: u64::MAX,
             tags_views_tag_groups: u64::MAX,
-            tag_hints: u64::MAX,
             species_lookup: u64::MAX,
         }
     }
@@ -226,11 +219,6 @@ impl Database {
         self.species.get(index.0)
     }
 
-    pub fn species_mut_by_id(&mut self, key: &SpeciesId) -> Option<&mut Species> {
-        let index = self.species2index.get(key)?;
-        self.species.get_mut(index.0)
-    }
-
     pub fn species_by_index(&self, id: &SpeciesIndex) -> Option<&Species> {
         self.species.get(id.0)
     }
@@ -325,14 +313,6 @@ impl Database {
         }
     }
 
-    pub fn drop_post(&mut self, id: &PostId) {
-        let Some(index) = self.posts.iter().position(|post| post.id == *id) else {
-            return;
-        };
-
-        self.posts.0.remove(index);
-    }
-
     pub fn force_refresh_caches(&mut self) {
         self.cache_versions = CacheVersion::default();
         self.refresh_caches();
@@ -341,7 +321,6 @@ impl Database {
     pub fn refresh_caches(&mut self) {
         self.refresh_picture_views();
         self.refresh_tags_views();
-        self.refresh_tag_hints();
         self.refresh_species_lookup();
         self.refresh_species_examples();
     }
@@ -396,21 +375,6 @@ impl Database {
                 }
             }
         }
-    }
-
-    pub fn refresh_tag_hints(&mut self) {
-        if self.cache_versions.tag_hints == self.current_version.posts {
-            return;
-        }
-
-        self.cache_versions.tag_hints = self.current_version.posts;
-
-        let mut builder = Builder::default();
-        for post in self.posts.0.iter() {
-            builder.record_occurances(&post.tags);
-        }
-
-        self.tag_hints = builder.capture();
     }
 
     pub fn refresh_all_records(&mut self) {

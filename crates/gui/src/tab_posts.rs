@@ -183,7 +183,6 @@ pub enum Message {
     EditSpecies(PostId),
     Select(PostId),
     Publish(PostId),
-    StartPublishing(PostId),
     InlineEditStart {
         id: PostId,
         field: Field,
@@ -275,7 +274,6 @@ impl Message {
             Self::EditSpecies(_) => unreachable!(),
             Self::Select(_) => unreachable!(),
             Self::Publish(_) => unreachable!(),
-            Self::StartPublishing(..) => unreachable!(),
             Self::InlineEditStart { .. } => unreachable!(),
             Self::InlineEditChange { .. } => unreachable!(),
             Self::InlineSaveChange { .. } => unreachable!(),
@@ -427,7 +425,7 @@ impl TabPosts {
     }
 
     #[allow(clippy::option_map_unit_fn)]
-    pub fn load(&mut self, _db_id: &str, storage: &dyn eframe::Storage) {
+    pub fn load(&mut self, storage: &dyn eframe::Storage) {
         self.filter.load(storage);
         eframe::get_value(storage, fmt!("{ID_PREFIX}-selected-post")).map(|v| self.selected = v);
         eframe::get_value(storage, fmt!("{ID_PREFIX}-view-kind")).map(|v| self.view_kind = v);
@@ -438,7 +436,7 @@ impl TabPosts {
         eframe::get_value(storage, fmt!("{ID_PREFIX}-fullscreen")).map(|v| self.fullscreen = v);
     }
 
-    pub fn save(&self, _db_id: &str, storage: &mut dyn eframe::Storage) {
+    pub fn save(&self, storage: &mut dyn eframe::Storage) {
         self.filter.save(storage);
         eframe::set_value(storage, fmt!("{ID_PREFIX}-selected-post"), &self.selected);
         eframe::set_value(storage, fmt!("{ID_PREFIX}-view-kind"), &self.view_kind);
@@ -631,9 +629,6 @@ impl TabPosts {
                 assert!(self.modal_window.is_none());
                 let window = ModalPublish::new(id, db);
                 self.modal_window = ModalWindow::ModalPublish(Box::new(window));
-            }
-            Message::StartPublishing(id) => {
-                main_queue.push_back(MainMessage::StartPublishing(id));
             }
             Message::Hovered(post_id) => {
                 self.hovered = post_id;
@@ -1016,26 +1011,13 @@ impl TabPosts {
         KeyboardMapping::default()
             .key(Key::Slash, msg(Message::FocusSearch))
             .shortcut(shortcut::PUBLISH, msg(Message::PublishCurrent))
-            .key(shortcut::PUBLISH.logical_key, msg(Message::PublishCurrent))
             .ctrl(Key::Z, msg(Message::Undo))
             .shortcut(
                 shortcut::EDIT_DESCRIPTION,
                 msg(Message::EditDescriptionCurrent),
             )
-            .key(
-                shortcut::EDIT_DESCRIPTION.logical_key,
-                msg(Message::EditDescriptionCurrent),
-            )
             .shortcut(shortcut::EDIT_TAGS, msg(Message::EditTagsCurrent))
-            .key(
-                shortcut::EDIT_TAGS.logical_key,
-                msg(Message::EditTagsCurrent),
-            )
             .shortcut(shortcut::EDIT_SPECIES, msg(Message::EditSpeciesCurrent))
-            .key(
-                shortcut::EDIT_SPECIES.logical_key,
-                msg(Message::EditSpeciesCurrent),
-            )
             .shortcut(shortcut::FULLSCREEN, msg(Message::EnterFullScreen))
             .key(Key::ArrowDown, msg(Message::SelectNextRow))
             .key(Key::ArrowUp, msg(Message::SelectPrevRow))
@@ -1086,7 +1068,6 @@ impl TabPosts {
             .key(Key::Escape, msg(Message::ExitFullScreen))
             .shortcut(shortcut::FULLSCREEN, msg(Message::ExitFullScreen))
             .key(Key::ArrowDown, msg(Message::SelectNextRow))
-            .key(Key::ArrowUp, msg(Message::SelectPrevRow))
             .key(Key::ArrowUp, msg(Message::SelectPrevRow))
             .key(Key::ArrowLeft, msg(Message::SelectPrev))
             .key(Key::Backspace, msg(Message::SelectPrev))
@@ -1996,15 +1977,7 @@ fn inline_edit(
             result = Some(Message::InlineEditStart { id, field });
         }
         if button::copy(ui, !current.is_empty()) {
-            match field {
-                Field::Polish => {
-                    result = Some(ClipboardValue::polish(current.to_owned()).into());
-                }
-
-                Field::English => {
-                    result = Some(ClipboardValue::english(current.to_owned()).into());
-                }
-            };
+            result = Some(ClipboardValue::generic(current.to_owned()).into());
         }
 
         let mut label = if current.is_empty() {

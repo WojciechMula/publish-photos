@@ -185,7 +185,7 @@ impl SpeciesList {
             };
 
             let resp = frame(ui, fill, |ui| {
-                let action = block(ui, image_cache, style, db, species, self.image_width);
+                let action = block(ui, image_cache, style, species, self.image_width);
                 if let Some(action) = action {
                     result.species_view_action = Some((action, *id));
                 }
@@ -237,7 +237,6 @@ pub fn image(
     ui: &mut Ui,
     image_cache: &mut ImageCache,
     style: &Style,
-    _db: &Database,
     species: &Species,
     width: f32,
 ) -> Option<SpeciesViewAction> {
@@ -277,14 +276,13 @@ fn block(
     ui: &mut Ui,
     image_cache: &mut ImageCache,
     style: &Style,
-    db: &Database,
     species: &Species,
     width: f32,
 ) -> Option<SpeciesViewAction> {
     let mut result: Option<SpeciesViewAction> = None;
 
     ui.horizontal(|ui| {
-        result = image(ui, image_cache, style, db, species, width);
+        result = image(ui, image_cache, style, species, width);
 
         ui.vertical(|ui| {
             ui.horizontal(|ui| {

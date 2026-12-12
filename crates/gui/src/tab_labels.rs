@@ -277,7 +277,7 @@ impl TabLabels {
         self.needs_sync = true;
     }
 
-    pub fn load(&mut self, _db_id: &str, storage: &dyn eframe::Storage) {
+    pub fn load(&mut self, storage: &dyn eframe::Storage) {
         if let Some(value) =
             eframe::get_value::<bool>(storage, fmt!("{ID_PREFIX}-show-only-enabled"))
         {
@@ -285,7 +285,7 @@ impl TabLabels {
         }
     }
 
-    pub fn save(&self, _db_id: &str, storage: &mut dyn eframe::Storage) {
+    pub fn save(&self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(
             storage,
             fmt!("{ID_PREFIX}-show-only-enabled"),

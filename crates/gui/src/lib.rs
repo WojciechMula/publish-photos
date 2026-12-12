@@ -39,15 +39,6 @@ macro_rules! err {
 
 // --------------------------------------------------
 
-use chrono::DateTime;
-use chrono::Local;
-use chrono::Utc;
-
-pub type LocalDateTime = DateTime<Local>;
-pub type UtcDateTime = DateTime<Utc>;
-
-// --------------------------------------------------
-
 use std::path::Path;
 
 pub fn file_name(path: &Path) -> String {

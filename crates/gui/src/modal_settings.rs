@@ -143,10 +143,6 @@ impl ModalSettings {
                         select_color(ui, "tag_active_bg", &mut self.new.tag_active_bg);
                         ui.end_row();
 
-                        ui.label("hovered: forground");
-                        select_color(ui, "tag_hovered_fg", &mut self.new.tag_hovered_fg);
-                        ui.end_row();
-
                         ui.label("hovered: background");
                         select_color(ui, "tag_hovered_bg", &mut self.new.tag_hovered_bg);
                         ui.end_row();
@@ -191,10 +187,6 @@ impl ModalSettings {
                     .show(ui, |ui| {
                         ui.label("save");
                         select_color(ui, "button-save-bg", &mut self.new.button.save);
-                        ui.end_row();
-
-                        ui.label("remove");
-                        select_color(ui, "button-remove-bg", &mut self.new.button.remove);
                         ui.end_row();
 
                         ui.label("publish");

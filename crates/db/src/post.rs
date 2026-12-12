@@ -1,4 +1,3 @@
-use crate::Database;
 use crate::Date;
 use crate::LabelList;
 use crate::LocalDateTime;
@@ -87,102 +86,6 @@ pub struct FileMetadata {
 pub struct SocialMediaState {
     pub facebook_url: String,
     pub instagram_url: String,
-}
-
-// --------------------------------------------------
-
-const PL_EMOJI: &str = "🇵🇱";
-const EN_EMOJI: &str = "🇬🇧";
-
-pub fn render_text(post: &Post, db: &Database) -> String {
-    let mut f = Builder::default();
-
-    if !post.pl.is_empty() {
-        f.writeln(format!("{PL_EMOJI} {}", post.pl));
-    }
-
-    if !post.en.is_empty() {
-        f.writeln(format!("{EN_EMOJI} {}", post.en));
-    }
-
-    if let Some(species_id) = post.species_id.as_ref()
-        && !f.is_empty()
-    {
-        f.newline();
-
-        let species = db.species_by_id(species_id).unwrap();
-        let latin = species_id.latin.as_str();
-
-        let pl = format_species(PL_EMOJI, &species.pl);
-        let en = format_species(EN_EMOJI, &species.en);
-        f.writeln(match (pl, en) {
-            (None, None) => latin.to_owned(),
-            (Some(pl), None) => format!("{latin} ({pl})"),
-            (None, Some(en)) => format!("{latin} ({en})"),
-            (Some(pl), Some(en)) => format!("{latin} ({pl} {en})"),
-        });
-    }
-
-    if let Some(species_id) = post.species_id.as_ref()
-        && f.is_empty()
-    {
-        let species = db.species_by_id(species_id).unwrap();
-
-        if let Some(pl) = species.pl_primary() {
-            f.writeln(format!("{PL_EMOJI} {} ({})", pl, species.latin.as_str()));
-            if let Some(en) = species.en_primary() {
-                f.writeln(format!("{EN_EMOJI} {}", en));
-            }
-        } else if let Some(en) = species.en_primary() {
-            f.writeln(format!("{EN_EMOJI} {} ({})", en, species.latin.as_str()));
-        } else {
-            f.writeln(species.latin.as_str().to_string());
-        }
-    }
-
-    if !f.is_empty() {
-        f.newline()
-    }
-
-    for (id, tag) in post.tags.iter().enumerate() {
-        if id > 0 {
-            f.write(format!(" #{tag}"));
-        } else {
-            f.write(format!("#{tag}"));
-        }
-    }
-
-    f.buf
-}
-
-fn format_species(emoji: &str, names: &[String]) -> Option<String> {
-    let name = names.first()?;
-
-    Some(format!("{emoji} {name}"))
-}
-
-#[derive(Default)]
-struct Builder {
-    buf: String,
-}
-
-impl Builder {
-    fn writeln(&mut self, s: String) {
-        self.buf.push_str(&s);
-        self.buf.push('\n');
-    }
-
-    fn write(&mut self, s: String) {
-        self.buf.push_str(&s);
-    }
-
-    fn newline(&mut self) {
-        self.buf.push('\n');
-    }
-
-    fn is_empty(&self) -> bool {
-        self.buf.is_empty()
-    }
 }
 
 #[derive(Default, Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]

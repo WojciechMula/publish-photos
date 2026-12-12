@@ -51,10 +51,6 @@ impl TagGroupList {
         true
     }
 
-    pub fn contains(&self, name: &str) -> bool {
-        self.0.iter().any(|group| group.name == name)
-    }
-
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

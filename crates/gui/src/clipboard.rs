@@ -1,16 +1,11 @@
 #[derive(Copy, Clone)]
 pub enum ClipboardKind {
-    Polish,
-    English,
     Tags,
     Species,
-    Generic,
 }
 
 #[derive(Clone, Debug)]
 pub enum ClipboardValue {
-    Polish(String),
-    English(String),
     Tags(String),
     Species(String),
     Generic(String),
@@ -18,11 +13,8 @@ pub enum ClipboardValue {
 
 #[derive(Default)]
 pub struct Clipboard {
-    polish: Vec<String>,
-    english: Vec<String>,
     tags: Vec<String>,
     species: Vec<String>,
-    generic: Vec<String>,
 }
 
 impl Clipboard {
@@ -42,34 +34,20 @@ impl Clipboard {
 
     pub fn get(&self, kind: ClipboardKind) -> &Vec<String> {
         match kind {
-            ClipboardKind::Polish => &self.polish,
-            ClipboardKind::English => &self.english,
             ClipboardKind::Tags => &self.tags,
             ClipboardKind::Species => &self.species,
-            ClipboardKind::Generic => &self.generic,
         }
     }
 
     pub fn get_mut(&mut self, kind: ClipboardKind) -> &mut Vec<String> {
         match kind {
-            ClipboardKind::Polish => &mut self.polish,
-            ClipboardKind::English => &mut self.english,
             ClipboardKind::Tags => &mut self.tags,
             ClipboardKind::Species => &mut self.species,
-            ClipboardKind::Generic => &mut self.generic,
         }
     }
 }
 
 impl ClipboardValue {
-    pub fn polish(s: String) -> Self {
-        Self::Polish(s)
-    }
-
-    pub fn english(s: String) -> Self {
-        Self::English(s)
-    }
-
     pub fn tags(s: String) -> Self {
         Self::Tags(s)
     }

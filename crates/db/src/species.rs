@@ -45,10 +45,6 @@ pub struct SpeciesId {
 }
 
 impl Latin {
-    pub fn contains(&self, s: &str) -> bool {
-        self.0.contains(s)
-    }
-
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

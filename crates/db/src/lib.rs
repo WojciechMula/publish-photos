@@ -1,6 +1,5 @@
 use chrono::DateTime;
 use chrono::Local;
-use chrono::Utc;
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -21,7 +20,6 @@ pub use post::FileMetadata;
 pub use post::Post;
 pub use post::PublishedState;
 pub use post::SocialMediaState;
-pub use post::render_text;
 
 mod search_parts;
 pub use search_parts::SearchParts;
@@ -36,7 +34,6 @@ pub use tag_group::TagGroup;
 pub use tag_group::TagGroupId;
 pub use tag_group::TagGroupList;
 
-mod tag_hints;
 mod tag_list;
 pub use tag_list::TagList;
 
@@ -65,7 +62,6 @@ pub use taxonomic_rank::TaxonomicRank;
 // --------------------------------------------------
 
 pub type LocalDateTime = DateTime<Local>;
-pub type UtcDateTime = DateTime<Utc>;
 
 #[derive(Default, Clone)]
 pub struct Version {
@@ -102,12 +98,6 @@ pub struct PostId(pub usize);
 
 #[derive(Default, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Debug)]
 pub struct SpeciesIndex(pub usize);
-
-pub enum Language {
-    None,
-    Polish,
-    English,
-}
 
 // --------------------------------------------------
 

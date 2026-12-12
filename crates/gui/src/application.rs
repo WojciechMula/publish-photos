@@ -21,8 +21,6 @@ use crate::tab_tag_translations::TabTagTranslations;
 use const_format::formatcp as fmt;
 use db::edit_details::EditDetails;
 use db::Database;
-use db::PostId;
-use db::PublishedState;
 use eframe::egui::Context;
 use egui::style::ScrollAnimation;
 use egui::Align;
@@ -74,7 +72,6 @@ pub enum Message {
     TabTagTranslations(TabTagTranslationsMessage),
     OpenModal(Box<dyn ModalWindowTrait>),
     EditDetails(EditDetails),
-    StartPublishing(PostId),
     Copy(ClipboardValue),
     CloseModal,
     SaveDatabase,
@@ -101,7 +98,6 @@ impl Message {
             Self::TabTagTranslations(msg) => msg.name(),
             Self::OpenModal(_) => unreachable!(),
             Self::EditDetails(_) => unreachable!(),
-            Self::StartPublishing(_) => unreachable!(),
             Self::Copy(..) => unreachable!(),
             Self::CloseModal => unreachable!(),
             Self::SaveDatabase => "save database",
@@ -130,7 +126,6 @@ impl Clone for Message {
             Self::TabTagTranslations(val) => Self::TabTagTranslations(val.clone()),
             Self::OpenModal(_) => unreachable!(),
             Self::EditDetails(val) => Self::EditDetails(val.clone()),
-            Self::StartPublishing(val) => Self::StartPublishing(*val),
             Self::Copy(val) => Self::Copy(val.clone()),
             Self::CloseModal => Self::CloseModal,
             Self::SaveDatabase => Self::SaveDatabase,
@@ -268,10 +263,6 @@ impl Application {
             Message::EditDetails(action) => {
                 db::edit_details::apply(action, &mut self.db);
             }
-            Message::StartPublishing(id) => {
-                let action = EditDetails::SetPublished(id, PublishedState::timestamp_now());
-                db::edit_details::apply(action, &mut self.db);
-            }
             Message::CloseModal => {
                 let _ = self.modal_window.pop();
             }
@@ -281,17 +272,12 @@ impl Application {
             }
             Message::SaveDatabase => {
                 let path = self.db.rootpath.to_path_buf();
-                match self.db.save(&path) {
-                    Err(err) => {
-                        let confirm = Confirm::new(
-                            format!("Cannot save {}: {}", path.display(), err),
-                            vec![ConfirmOption::new("Close").with_key(Key::Escape)],
-                        );
-                        self.queue.push_back(Message::Confirm(confirm));
-                    }
-                    Ok(()) => {
-                        self.db.mark_saved();
-                    }
+                if let Err(err) = self.db.save(&path) {
+                    let confirm = Confirm::new(
+                        format!("Cannot save {}: {}", path.display(), err),
+                        vec![ConfirmOption::new("Close").with_key(Key::Escape)],
+                    );
+                    self.queue.push_back(Message::Confirm(confirm));
                 }
             }
             Message::SoftClose => {
@@ -347,14 +333,14 @@ impl Application {
             }
             Message::Copy(val) => {
                 let (kind, text) = match val {
-                    ClipboardValue::Generic(text) => (ClipboardKind::Generic, text),
-                    ClipboardValue::Polish(text) => (ClipboardKind::Polish, text),
-                    ClipboardValue::English(text) => (ClipboardKind::English, text),
-                    ClipboardValue::Tags(text) => (ClipboardKind::Tags, text),
-                    ClipboardValue::Species(text) => (ClipboardKind::Species, text),
+                    ClipboardValue::Generic(text) => (None, text),
+                    ClipboardValue::Tags(text) => (Some(ClipboardKind::Tags), text),
+                    ClipboardValue::Species(text) => (Some(ClipboardKind::Species), text),
                 };
 
-                self.clipboard.copy(kind, text.clone());
+                if let Some(kind) = kind {
+                    self.clipboard.copy(kind, text.clone());
+                }
                 ctx.copy_text(text);
             }
             Message::OpenModal(window) => {
@@ -407,11 +393,9 @@ impl Application {
             eframe::get_value(storage, "main-active-tab").unwrap_or(self.active_tab.clone());
         self.style = eframe::get_value(storage, "main-style").unwrap_or(self.style.clone());
 
-        let db_id = self.db.rootpath.display().to_string();
-
-        self.posts.load(&db_id, storage);
-        self.species.load(&db_id, storage);
-        self.labels.load(&db_id, storage);
+        self.posts.load(storage);
+        self.species.load(storage);
+        self.labels.load(storage);
     }
 }
 
@@ -550,11 +534,9 @@ impl eframe::App for Application {
         eframe::set_value(storage, "main-active-tab", &self.active_tab);
         eframe::set_value(storage, "main-style", &self.style);
 
-        let db_id = self.db.rootpath.display().to_string();
-
-        self.posts.save(&db_id, storage);
-        self.species.save(&db_id, storage);
-        self.labels.save(&db_id, storage);
+        self.posts.save(storage);
+        self.species.save(storage);
+        self.labels.save(storage);
     }
 }
 
