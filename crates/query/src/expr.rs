@@ -26,14 +26,7 @@ impl Expr {
     }
 
     pub fn matches(&self, parts: &[String]) -> bool {
-        match self {
-            Self::ExactString(s) => parts.iter().any(|string| string == s),
-            Self::Prefix(s) => parts.iter().any(|string| string.starts_with(s)),
-            Self::Substring(s) => parts.iter().any(|string| string.contains(s)),
-            Self::Not(expr) => !expr.matches(parts),
-            Self::And(expressions) => expressions.iter().all(|expr| expr.matches(parts)),
-            Self::Or(expressions) => expressions.iter().any(|expr| expr.matches(parts)),
-        }
+        self.matches_chain(parts, &[])
     }
 
     pub fn matches_chain(&self, parts1: &[String], parts2: &[String]) -> bool {
