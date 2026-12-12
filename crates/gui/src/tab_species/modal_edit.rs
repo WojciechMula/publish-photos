@@ -109,9 +109,10 @@ impl ModalEdit {
         }
     }
 
-    pub fn new_with_hint(hint: String) -> Self {
+    pub fn new_with_hint(hint: String, db: &Database) -> Self {
         let mut modal = Self::new();
         modal.new.latin = hint.into();
+        modal.validate(db);
 
         modal
     }
@@ -179,11 +180,13 @@ impl ModalEdit {
         match message {
             Message::SoftClose => {
                 if self.is_modified() {
+                    self.validate(db);
+
                     let save: TabMessage = Message::SaveAndExit.into();
                     let abandon: TabMessage = Message::CancelAndExit.into();
                     let confirm = Confirm::unsaved_changes(
                         "The species data got changed.",
-                        self.can_save.is_ok().then(|| save.into()),
+                        matches!(self.can_save, Ok(true)).then(|| save.into()),
                         abandon.into(),
                         style,
                     );
@@ -196,6 +199,13 @@ impl ModalEdit {
                 tab_queue.push_back(TabMessage::CloseModal);
             }
             Message::SaveAndExit => {
+                // Ctrl+S gets here even when the save button is disabled.
+                // Validate again: the database could change in the meantime.
+                self.validate(db);
+                if !matches!(self.can_save, Ok(true)) {
+                    return;
+                }
+
                 if self.original.is_some() {
                     db.update_species(&self.new);
                 } else {
@@ -341,7 +351,11 @@ impl ModalEdit {
 
         Panel::bottom(fmt!("{ID_PREFIX}-bottom")).show(ui, |ui| {
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                if button::save(ui, self.is_modified(), Some(style.button.save)) {
+                if button::save(
+                    ui,
+                    matches!(self.can_save, Ok(true)),
+                    Some(style.button.save),
+                ) {
                     queue.push_back(Message::SaveAndExit);
                 }
                 if button::cancel(ui) {
@@ -621,4 +635,34 @@ fn search_url(url: &str, param: &str, latin: &Latin) -> Option<Url> {
     url.query_pairs_mut().append_pair(param, latin);
 
     Some(url)
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    fn save(modal: &mut ModalEdit, db: &mut Database) -> bool {
+        let mut queue = TabMessageQueue::new();
+        modal.handle_message(&Style::default(), db, Message::SaveAndExit, &mut queue);
+
+        !queue.is_empty()
+    }
+
+    #[test]
+    fn saves_only_valid_species() {
+        let mut db = Database::default();
+
+        // empty name
+        assert!(!save(&mut ModalEdit::new(), &mut db));
+        assert!(db.species.is_empty());
+
+        let mut first = ModalEdit::new_with_hint("Apis".to_owned(), &db);
+        let mut duplicate = ModalEdit::new_with_hint("Apis".to_owned(), &db);
+        assert!(save(&mut first, &mut db));
+        db.refresh_caches();
+
+        // became a duplicate after it was opened
+        assert!(!save(&mut duplicate, &mut db));
+        assert_eq!(db.species.len(), 1);
+    }
 }

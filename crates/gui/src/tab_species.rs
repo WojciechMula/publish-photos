@@ -215,7 +215,7 @@ impl TabSpecies {
                 self.modal_windows.push(window);
             }
             Message::AddNewFrom(fragment) => {
-                let window = ModalEdit::new_with_hint(capitalize_first(fragment));
+                let window = ModalEdit::new_with_hint(capitalize_first(fragment), db);
                 self.modal_windows.push(window);
             }
             Message::EditCurrent => {
