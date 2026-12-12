@@ -1,6 +1,5 @@
 use crate::application::Message as MainMessage;
 use crate::confirm::Confirm;
-use crate::confirm::ConfirmOption;
 use crate::gui::button;
 use crate::help;
 use crate::keyboard::KeyboardMapping;
@@ -24,8 +23,6 @@ use egui::Layout;
 use egui::Panel;
 use egui::Ui;
 use std::collections::VecDeque;
-
-use crate::icons::ICON_WARNING;
 
 const ID_PREFIX: &str = "model-edit-tag-group";
 
@@ -211,19 +208,14 @@ impl ModalEdit {
             }
             Message::SoftClose => {
                 if self.is_modified() {
-                    let msg: TabMessage = Message::SaveAndExit.into();
-                    let save = ConfirmOption::new("Save and exit")
-                        .with_message(msg.into())
-                        .with_color(style.button.save);
-
-                    let abort = ConfirmOption::new(fmt!("{ICON_WARNING} Abandon changes"))
-                        .with_message(TabMessage::CloseModal.into())
-                        .with_color(style.button.discard);
-
-                    let cont = ConfirmOption::new("Continue").with_key(Key::Escape);
-
-                    let confirm = Confirm::new("Tags got changed.", vec![abort, save, cont]);
-
+                    let save: TabMessage = Message::SaveAndExit.into();
+                    let abandon: TabMessage = TabMessage::CloseModal;
+                    let confirm = Confirm::unsaved_changes(
+                        "Tags got changed.",
+                        Some(save.into()),
+                        abandon.into(),
+                        style,
+                    );
                     tab_queue.push_back(TabMessage::Confirm(confirm));
                 } else {
                     tab_queue.push_back(TabMessage::CloseModal);

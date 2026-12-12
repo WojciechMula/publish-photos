@@ -1,6 +1,5 @@
 use crate::application::Message as MainMessage;
 use crate::confirm::Confirm;
-use crate::confirm::ConfirmOption;
 use crate::gui::add_image;
 use crate::gui::button;
 use crate::gui::icon_en;
@@ -34,7 +33,6 @@ use url::Url;
 use crate::icons::ICON_ADD;
 use crate::icons::ICON_CONTENT_PASTE;
 use crate::icons::ICON_DELETE;
-use crate::icons::ICON_WARNING;
 
 const ID_PREFIX: &str = "modal-edit-species";
 
@@ -181,26 +179,14 @@ impl ModalEdit {
         match message {
             Message::SoftClose => {
                 if self.is_modified() {
-                    let msg: TabMessage = Message::SaveAndExit.into();
-                    let save = ConfirmOption::new("Save and exit")
-                        .with_message(msg.into())
-                        .with_color(style.button.save);
-
-                    let msg: TabMessage = Message::CancelAndExit.into();
-                    let abort = ConfirmOption::new(fmt!("{ICON_WARNING} Abandon changes"))
-                        .with_message(msg.into())
-                        .with_color(style.button.discard);
-
-                    let cont = ConfirmOption::new("Continue").with_key(Key::Escape);
-
-                    let actions = if self.can_save.is_ok() {
-                        vec![abort, save, cont]
-                    } else {
-                        vec![abort, cont]
-                    };
-
-                    let confirm = Confirm::new("The species data got changed.", actions);
-
+                    let save: TabMessage = Message::SaveAndExit.into();
+                    let abandon: TabMessage = Message::CancelAndExit.into();
+                    let confirm = Confirm::unsaved_changes(
+                        "The species data got changed.",
+                        self.can_save.is_ok().then(|| save.into()),
+                        abandon.into(),
+                        style,
+                    );
                     tab_queue.push_back(TabMessage::Confirm(confirm));
                 } else {
                     tab_queue.push_back(TabMessage::CloseModal);

@@ -1,9 +1,11 @@
 use crate::application::Message;
 use crate::application::MessageQueue;
+use crate::icons::ICON_WARNING;
 use crate::image_cache::ImageCache;
 use crate::keyboard::KeyboardMapping;
 use crate::modal::ModalWindowTrait;
 use crate::style::Style;
+use const_format::formatcp as fmt;
 use db::Database;
 use egui::Align;
 use egui::Button;
@@ -30,6 +32,30 @@ impl Confirm {
             options,
             keyboard_mapping,
         }
+    }
+
+    /// Asks what to do with unsaved changes; `save` is `None` if they cannot be saved.
+    pub fn unsaved_changes(
+        text: &str,
+        save: Option<Message>,
+        abandon: Message,
+        style: &Style,
+    ) -> Self {
+        let mut options = vec![ConfirmOption::new(fmt!("{ICON_WARNING} Abandon changes"))
+            .with_message(abandon)
+            .with_color(style.button.discard)];
+
+        if let Some(save) = save {
+            options.push(
+                ConfirmOption::new("Save and exit")
+                    .with_message(save)
+                    .with_color(style.button.save),
+            );
+        }
+
+        options.push(ConfirmOption::new("Continue").with_key(Key::Escape));
+
+        Self::new(text, options)
     }
 
     fn make_kbd_mapping(options: &[ConfirmOption]) -> KeyboardMapping {
