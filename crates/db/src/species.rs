@@ -206,11 +206,7 @@ impl Species {
 
 impl From<SpeciesId> for String {
     fn from(s: SpeciesId) -> Self {
-        if s.taxonomic_rank.is_species() {
-            s.latin.to_string()
-        } else {
-            format!("{}#{}", s.latin, s.taxonomic_rank.latin_name())
-        }
+        String::from(&s)
     }
 }
 
