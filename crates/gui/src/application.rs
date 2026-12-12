@@ -524,7 +524,7 @@ impl eframe::App for Application {
             }
             Tab::TagTranslations => self.tag_translations.update(ui, &mut self.db),
             Tab::TagGroups => self.tag_groups.update(ui, &self.style, &mut self.db),
-            Tab::Labels => self.labels.update(ui, &mut self.db),
+            Tab::Labels => self.labels.update(ui, &mut self.db, &mut self.queue),
         }
 
         for (id, window) in self.modal_window.iter_mut().rev().enumerate() {

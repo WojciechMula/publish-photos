@@ -1,4 +1,7 @@
+use crate::application::Message as MainMessage;
+use crate::application::MessageQueue as MainMessageQueue;
 use crate::colors::select_color;
+use crate::gui::button;
 use crate::keyboard::KeyboardMapping;
 use crate::labels::LabelEntry;
 use crate::widgets::label_button;
@@ -59,7 +62,7 @@ impl TabLabels {
         self.read_key(ctx);
     }
 
-    pub fn update(&mut self, ui: &mut Ui, db: &mut Database) {
+    pub fn update(&mut self, ui: &mut Ui, db: &mut Database, main_queue: &mut MainMessageQueue) {
         CentralPanel::default().show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.text_edit_singleline(&mut self.new);
@@ -83,7 +86,7 @@ impl TabLabels {
                 .id_salt(fmt!("{ID_PREFIX}-scroll-area"))
                 .auto_shrink(false)
                 .show(ui, |ui| {
-                    self.show_entries(ui);
+                    self.show_entries(ui, main_queue);
                 });
         });
 
@@ -93,7 +96,7 @@ impl TabLabels {
         }
     }
 
-    fn show_entries(&mut self, ui: &mut Ui) {
+    fn show_entries(&mut self, ui: &mut Ui, main_queue: &mut MainMessageQueue) {
         let shortcut_color = ui.visuals().strong_text_color();
 
         enum Action {
@@ -106,7 +109,8 @@ impl TabLabels {
         let mut any_visible = false;
 
         Grid::new((ID_PREFIX, "grid"))
-            .num_columns(7)
+            .num_columns(8)
+            .striped(true)
             .show(ui, |ui| {
                 for (id, entry) in self.cache.iter_mut() {
                     if self.show_only_enabled && !entry.enabled {
@@ -114,6 +118,11 @@ impl TabLabels {
                     }
 
                     any_visible = true;
+
+                    // column #0
+                    if button::copy(ui, true) {
+                        main_queue.push_back(MainMessage::Copy(entry.label.clone().into()));
+                    }
 
                     // column #1
                     ui.add(label_button(&entry.label, entry.color, entry.text_color));

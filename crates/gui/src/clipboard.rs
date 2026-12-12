@@ -82,3 +82,9 @@ impl ClipboardValue {
         Self::Generic(s)
     }
 }
+
+impl From<String> for ClipboardValue {
+    fn from(s: String) -> Self {
+        Self::Generic(s)
+    }
+}
