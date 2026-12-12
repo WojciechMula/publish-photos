@@ -556,7 +556,7 @@ fn search_insektarium(url: &str, latin: &Latin) -> Option<Url> {
 
     let mut url = Url::parse(url).ok()?;
 
-    url.query_pairs_mut().append_pair("q", latin);
+    url.query_pairs_mut().append_pair("s", latin);
 
     Some(url)
 }
