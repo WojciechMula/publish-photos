@@ -69,9 +69,12 @@ fn main() -> Result {
     for (k, species) in result.iter().enumerate() {
         let species_id = Some(species.id());
 
-        let name = species.latin.as_str();
-        let name = name.to_lowercase();
-        let name = name.replace(" ", "-");
+        let latin = species.latin.as_str();
+        let pl = if let Some((name, _)) = species.pl.split_once(',') {
+            name
+        } else {
+            &species.pl
+        };
 
         let letter = mk_letter(k);
 
@@ -83,7 +86,7 @@ fn main() -> Result {
             .enumerate()
         {
             let src = &post.file.full_path;
-            let dst = dst_dir.join(format!("{letter}-{:02}-{name}.jpg", i + 1));
+            let dst = dst_dir.join(format!("{letter}-{:02}-{latin}-{pl}.jpg", i + 1));
             if !dst.exists() {
                 println!("copying {} to {}", src.display(), dst.display());
                 std::fs::copy(src, dst)?;
