@@ -441,32 +441,33 @@ impl ModalEdit {
                 ui.end_row();
 
                 ui.label("category");
-                ui.horizontal(|ui| {
+                ui.vertical(|ui| {
                     let mut val = match &self.new.category {
                         Some(category) => category.clone(),
                         None => "".to_owned(),
                     };
-
-                    let resp = ui.text_edit_singleline(&mut val);
-                    resp.context_menu(|ui| {
-                        if ui.button(fmt!("{ICON_CONTENT_PASTE} Paste")).clicked() {
-                            let cmd = egui::ViewportCommand::RequestPaste;
-                            ui.ctx().send_viewport_cmd(cmd);
-                            resp.request_focus();
-                        }
-
-                        if !self.categories.is_empty() {
-                            ui.separator();
+                    ui.horizontal(|ui| {
+                        let resp = ui.text_edit_singleline(&mut val);
+                        resp.context_menu(|ui| {
+                            if ui.button(fmt!("{ICON_CONTENT_PASTE} Paste")).clicked() {
+                                let cmd = egui::ViewportCommand::RequestPaste;
+                                ui.ctx().send_viewport_cmd(cmd);
+                                resp.request_focus();
+                            }
+                        });
+                    });
+                    if !self.categories.is_empty() {
+                        ui.separator();
+                        ui.horizontal(|ui| {
                             for category in &self.categories {
                                 if ui.button(category).clicked() {
                                     val = category.clone();
                                 }
                             }
-                        }
-                    });
+                        });
+                    }
 
                     let val = if val.is_empty() { None } else { Some(val) };
-
                     if self.new.category != val {
                         queue.push_back(Message::ChangeCategory(val));
                     }
