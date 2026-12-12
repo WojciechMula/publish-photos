@@ -145,11 +145,11 @@ pub fn format_shortcut(key: &Key, modifiers: &Modifiers) -> String {
 
 pub fn from_str(s: &str) -> crate::Result<KeyboardShortcut> {
     if s.is_empty() {
-        return crate::err!("expected non-empty string");
+        return db::err!("expected non-empty string");
     }
 
     if !s.is_ascii() {
-        return crate::err!("expected only ASCII chars");
+        return db::err!("expected only ASCII chars");
     }
 
     let binding = s.to_ascii_uppercase();
@@ -171,7 +171,7 @@ pub fn from_str(s: &str) -> crate::Result<KeyboardShortcut> {
     }
 
     let Some(key) = Key::from_name(s) else {
-        return crate::err!("'{s}' is not a valid keystroke");
+        return db::err!("'{s}' is not a valid keystroke");
     };
 
     Ok(KeyboardShortcut::new(modifiers, key))

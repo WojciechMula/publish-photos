@@ -1,18 +1,12 @@
 use db::Database;
 use db::Month;
 use db::Post;
+use db::err;
 use std::env::args;
 use std::path::Path;
 use std::path::PathBuf;
 
 type Error = Box<dyn std::error::Error + 'static>;
-
-#[macro_export]
-macro_rules! err {
-    ($($arg:expr),*) => {
-        Err(format!($($arg,)*).into())
-    }
-}
 
 const POSTS: usize = 5;
 

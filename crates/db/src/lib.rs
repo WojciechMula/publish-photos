@@ -59,6 +59,14 @@ pub use selector::SelectorLevel;
 mod taxonomic_rank;
 pub use taxonomic_rank::TaxonomicRank;
 
+/// Returns `Err` with a formatted message.
+#[macro_export]
+macro_rules! err {
+    ($($arg:expr),*) => {
+        Err(format!($($arg,)*).into())
+    }
+}
+
 // --------------------------------------------------
 
 pub type LocalDateTime = DateTime<Local>;

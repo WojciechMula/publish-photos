@@ -30,13 +30,6 @@ pub use image_counter::ImageCounter;
 pub type Error = Box<dyn std::error::Error>;
 pub type Result<T> = std::result::Result<T, Error>;
 
-#[macro_export]
-macro_rules! err {
-    ($($arg:expr),*) => {
-        Err(format!($($arg,)*).into())
-    }
-}
-
 // --------------------------------------------------
 
 use std::path::Path;

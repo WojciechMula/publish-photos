@@ -1,11 +1,11 @@
 use clap::Parser;
+use db::err;
 use db::Database;
 use env_logger::Builder;
 use log::info;
 use log::LevelFilter;
 use photos::application::Application;
 use photos::cmdline::Options;
-use photos::err;
 use std::path::absolute;
 
 fn main() -> Result<(), Box<dyn std::error::Error + 'static>> {
