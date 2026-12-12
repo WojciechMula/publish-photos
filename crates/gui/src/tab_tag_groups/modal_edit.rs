@@ -193,7 +193,11 @@ impl ModalEdit {
                 self.validate(db);
             }
             Message::SaveAndExit => {
-                assert!(matches!(self.state, ModalState::Modified));
+                // Ctrl+S gets here even when the save button is disabled.
+                if !matches!(self.state, ModalState::Modified) {
+                    return;
+                }
+
                 if self.original.is_some() {
                     match db.update_group(self.mk_tag_group()) {
                         Ok(_) => tab_queue.push_back(TabMessage::CloseModal),
@@ -212,7 +216,7 @@ impl ModalEdit {
                     let abandon: TabMessage = TabMessage::CloseModal;
                     let confirm = Confirm::unsaved_changes(
                         "Tags got changed.",
-                        Some(save.into()),
+                        matches!(self.state, ModalState::Modified).then(|| save.into()),
                         abandon.into(),
                         style,
                     );
@@ -371,5 +375,37 @@ impl ModalEdit {
 
     pub fn try_close(&mut self) {
         self.queue.push_back(Message::SoftClose);
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use db::TranslatedTag;
+
+    #[test]
+    fn saves_only_valid_changed_group() {
+        let ctx = Context::default();
+        let style = Style::default();
+        let mut db = Database::default();
+        let mut queue = TabMessageQueue::new();
+        let mut modal = ModalEdit::new();
+        let mut send = |msg, db: &mut Database, queue: &mut TabMessageQueue| {
+            modal.handle_message(&ctx, &style, db, msg, queue);
+        };
+
+        // nothing changed
+        send(Message::SaveAndExit, &mut db, &mut queue);
+        // no tags
+        send(Message::SetName("name".to_owned()), &mut db, &mut queue);
+        send(Message::SaveAndExit, &mut db, &mut queue);
+        assert!(db.tag_groups.is_empty());
+        assert!(queue.is_empty());
+
+        let tag = TranslatedTag::Untranslated("tag".to_owned());
+        send(Action::AddTag(tag).into(), &mut db, &mut queue);
+        send(Message::SaveAndExit, &mut db, &mut queue);
+        assert_eq!(db.tag_groups.len(), 1);
+        assert!(matches!(queue.pop_front(), Some(TabMessage::CloseModal)));
     }
 }
