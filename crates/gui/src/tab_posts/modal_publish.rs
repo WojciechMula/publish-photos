@@ -304,26 +304,26 @@ fn format_latin_species(species: &Species) -> String {
 }
 
 fn format_pl_species(species: &Species) -> String {
-    if species.pl.is_empty() {
-        return String::new();
-    }
-
-    if species.taxonomic_rank.is_species() {
-        species.pl.clone()
+    if let Some(pl) = species.pl_primary() {
+        if species.taxonomic_rank.is_species() {
+            pl.clone()
+        } else {
+            format!("{} {}", species.taxonomic_rank.pl_name(), pl)
+        }
     } else {
-        format!("{} {}", species.taxonomic_rank.pl_name(), species.pl)
+        String::new()
     }
 }
 
 fn format_en_species(species: &Species) -> String {
-    if species.en.is_empty() {
-        return String::new();
-    }
-
-    if species.taxonomic_rank.is_species() {
-        species.en.clone()
+    if let Some(en) = species.en_primary() {
+        if species.taxonomic_rank.is_species() {
+            en.clone()
+        } else {
+            format!("{} {}", species.taxonomic_rank.en_name(), en)
+        }
     } else {
-        format!("{} {}", species.taxonomic_rank.en_name(), species.en)
+        String::new()
     }
 }
 

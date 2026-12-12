@@ -128,21 +128,13 @@ pub fn render_text(post: &Post, db: &Database) -> String {
     {
         let species = db.species_by_id(species_id).unwrap();
 
-        if !species.pl.is_empty() {
-            f.writeln(format!(
-                "{PL_EMOJI} {} ({})",
-                species.pl,
-                species.latin.as_str()
-            ));
-            if !species.en.is_empty() {
-                f.writeln(format!("{EN_EMOJI} {}", species.en));
+        if let Some(pl) = species.pl_primary() {
+            f.writeln(format!("{PL_EMOJI} {} ({})", pl, species.latin.as_str()));
+            if let Some(en) = species.en_primary() {
+                f.writeln(format!("{EN_EMOJI} {}", en));
             }
-        } else if !species.en.is_empty() {
-            f.writeln(format!(
-                "{EN_EMOJI} {} ({})",
-                species.en,
-                species.latin.as_str()
-            ));
+        } else if let Some(en) = species.en_primary() {
+            f.writeln(format!("{EN_EMOJI} {} ({})", en, species.latin.as_str()));
         } else {
             f.writeln(species.latin.as_str().to_string());
         }
@@ -163,10 +155,8 @@ pub fn render_text(post: &Post, db: &Database) -> String {
     f.buf
 }
 
-fn format_species(emoji: &str, name: &str) -> Option<String> {
-    if name.is_empty() {
-        return None;
-    }
+fn format_species(emoji: &str, names: &[String]) -> Option<String> {
+    let name = names.first()?;
 
     Some(format!("{emoji} {name}"))
 }

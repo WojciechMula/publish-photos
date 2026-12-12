@@ -134,10 +134,10 @@ impl SpeciesList {
                 self.view.sort_by_key(|id| {
                     let tmp = db.species_by_index(id);
                     let species = tmp.as_ref().unwrap();
-                    if species.pl.is_empty() {
-                        species.latin.as_str()
+                    if let Some(pl) = species.pl_primary() {
+                        pl
                     } else {
-                        &species.pl
+                        species.latin.as_str()
                     }
                 });
             }
@@ -145,10 +145,10 @@ impl SpeciesList {
                 self.view.sort_by_key(|id| {
                     let tmp = db.species_by_index(id);
                     let species = tmp.as_ref().unwrap();
-                    if species.en.is_empty() {
-                        species.latin.as_str()
+                    if let Some(en) = species.en_primary() {
+                        en
                     } else {
-                        &species.en
+                        species.latin.as_str()
                     }
                 });
             }
@@ -306,50 +306,26 @@ fn block(
             });
 
             if has_polish(species) {
-                ui.horizontal(|ui| {
-                    if let Some(copyval) = format_pl(ui, species) {
-                        result = Some(copyval.into());
-                    }
-
-                    if !species.pl.is_empty() && ui.button(ICON_CONTENT_COPY).clicked() {
-                        result = Some(ClipboardValue::generic(species.pl.clone()).into());
-                    }
-                });
-
-                if let Some(vec) = species.pl_alternatives.as_ref() {
-                    for text in vec {
-                        ui.horizontal(|ui| {
-                            icon_pl(ui);
-                            ui.label(text);
-                            if !text.is_empty() && ui.button(ICON_CONTENT_COPY).clicked() {
-                                result = Some(ClipboardValue::generic(text.clone()).into());
-                            }
-                        });
-                    }
+                for text in species.pl.iter() {
+                    ui.horizontal(|ui| {
+                        icon_pl(ui);
+                        ui.label(text);
+                        if !text.is_empty() && ui.button(ICON_CONTENT_COPY).clicked() {
+                            result = Some(ClipboardValue::generic(text.clone()).into());
+                        }
+                    });
                 }
             }
 
             if has_english(species) {
-                ui.horizontal(|ui| {
-                    if let Some(copyval) = format_en(ui, species) {
-                        result = Some(copyval.into());
-                    }
-
-                    if !species.en.is_empty() && ui.button(ICON_CONTENT_COPY).clicked() {
-                        result = Some(ClipboardValue::generic(species.en.clone()).into());
-                    }
-                });
-
-                if let Some(vec) = species.en_alternatives.as_ref() {
-                    for text in vec {
-                        ui.horizontal(|ui| {
-                            icon_en(ui);
-                            ui.label(text);
-                            if !text.is_empty() && ui.button(ICON_CONTENT_COPY).clicked() {
-                                result = Some(ClipboardValue::generic(text.clone()).into());
-                            }
-                        });
-                    }
+                for text in species.en.iter() {
+                    ui.horizontal(|ui| {
+                        icon_en(ui);
+                        ui.label(text);
+                        if !text.is_empty() && ui.button(ICON_CONTENT_COPY).clicked() {
+                            result = Some(ClipboardValue::generic(text.clone()).into());
+                        }
+                    });
                 }
             }
 
@@ -381,17 +357,17 @@ pub fn format_pl(ui: &mut Ui, species: &Species) -> Option<ClipboardValue> {
     let mut result: Option<ClipboardValue> = None;
     icon_pl(ui);
     if !species.wikipedia_pl.is_empty() {
-        let label = if species.pl.is_empty() {
-            "Wikipedia"
+        let label = if let Some(pl) = species.pl_primary() {
+            pl
         } else {
-            &species.pl
+            "Wikipedia"
         };
 
         let resp = ui.hyperlink_to(label, &species.wikipedia_pl);
-        if !species.pl.is_empty() {
+        if let Some(pl) = species.pl_primary() {
             resp.context_menu(|ui| {
                 if ui.button("Copy to clipboard").clicked() {
-                    result = Some(ClipboardValue::generic(species.pl.to_string()));
+                    result = Some(ClipboardValue::generic(pl.to_string()));
                 }
             });
         }
@@ -399,24 +375,26 @@ pub fn format_pl(ui: &mut Ui, species: &Species) -> Option<ClipboardValue> {
     }
 
     if !species.insektarium_pl.is_empty() {
-        let label = if species.pl.is_empty() {
-            "Insektarium"
+        let label = if let Some(pl) = species.pl_primary() {
+            pl
         } else {
-            &species.pl
+            "Insektarium"
         };
 
         let resp = ui.hyperlink_to(label, &species.insektarium_pl);
-        if !species.pl.is_empty() {
+        if let Some(pl) = species.pl_primary() {
             resp.context_menu(|ui| {
                 if ui.button("Copy to clipboard").clicked() {
-                    result = Some(ClipboardValue::generic(species.pl.to_string()));
+                    result = Some(ClipboardValue::generic(pl.to_string()));
                 }
             });
         }
         return result;
     }
 
-    ui.label(&species.pl);
+    if let Some(pl) = species.pl_primary() {
+        ui.label(pl);
+    }
 
     result
 }
@@ -426,19 +404,21 @@ pub fn format_en(ui: &mut Ui, species: &Species) -> Option<ClipboardValue> {
 
     icon_en(ui);
     if species.wikipedia_en.is_empty() {
-        ui.label(&species.en);
+        if let Some(en) = species.en_primary() {
+            ui.label(en);
+        }
     } else {
-        let label = if species.en.is_empty() {
-            "Wikipedia"
+        let label = if let Some(en) = species.en_primary() {
+            en
         } else {
-            &species.en
+            "Wikipedia"
         };
 
         let resp = ui.hyperlink_to(label, &species.wikipedia_en);
-        if !species.en.is_empty() {
+        if let Some(en) = species.en_primary() {
             resp.context_menu(|ui| {
                 if ui.button("Copy to clipboard").clicked() {
-                    result = Some(ClipboardValue::generic(species.pl.to_string()));
+                    result = Some(ClipboardValue::generic(en.to_string()));
                 }
             });
         }
