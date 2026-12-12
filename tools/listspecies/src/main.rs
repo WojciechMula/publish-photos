@@ -70,11 +70,7 @@ fn main() -> Result {
         let species_id = Some(species.id());
 
         let latin = species.latin.as_str();
-        let pl = if let Some((name, _)) = species.pl.split_once(',') {
-            name
-        } else {
-            &species.pl
-        };
+        let pl = species.pl_primary().map_or("", String::as_str);
 
         let letter = mk_letter(k);
 
@@ -99,8 +95,8 @@ fn main() -> Result {
             "{} | {:30} | {:30} | {:30}",
             mk_letter(k),
             species.latin.as_str(),
-            species.pl,
-            species.en
+            species.pl.join(", "),
+            species.en.join(", ")
         );
     }
 

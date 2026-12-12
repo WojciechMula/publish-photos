@@ -91,12 +91,8 @@ fn main() -> Result<(), Error> {
 
         n += 1;
 
-        if !species.pl.is_empty() {
-            if let Some((first, _)) = species.pl.split_once(',') {
-                result += &first.to_lowercase();
-            } else {
-                result += &species.pl.to_lowercase();
-            }
+        if let Some(pl) = species.pl_primary() {
+            result += &pl.to_lowercase();
         } else {
             if !species.taxonomic_rank.is_species() {
                 result += species.taxonomic_rank.pl_name();
