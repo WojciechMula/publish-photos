@@ -2,6 +2,7 @@ use db::Database;
 use db::Month;
 use db::Post;
 use db::err;
+use db::prepare_directory;
 use std::env::args;
 use std::path::Path;
 use std::path::PathBuf;
@@ -37,12 +38,7 @@ fn main() -> Result<(), Error> {
     let db = Database::from_file(&path)?;
 
     let dst_dir = Path::new("/dev/shm/post");
-    if !dst_dir.exists() {
-        println!("creating {}", dst_dir.display());
-        std::fs::create_dir_all(dst_dir)?;
-    } else {
-        clean_directory(dst_dir)?;
-    }
+    prepare_directory(dst_dir)?;
 
     let prefix = format!("{:02}-{}", month.as_u8(), category.part());
     let pred = |post: &&Post| -> bool {
@@ -197,15 +193,4 @@ fn pl_name(m: &Month) -> &'static str {
         12 => "Grudzień",
         _ => unreachable!(),
     }
-}
-
-fn clean_directory(dst_dir: &Path) -> Result<(), Error> {
-    for entry in dst_dir.read_dir()? {
-        let entry = entry?;
-        let path = entry.path();
-        println!("removing {}", path.display());
-        std::fs::remove_file(path)?;
-    }
-
-    Ok(())
 }

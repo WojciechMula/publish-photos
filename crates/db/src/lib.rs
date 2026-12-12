@@ -8,10 +8,12 @@ mod database;
 pub use database::Database;
 
 mod date;
+mod directory;
 pub use date::Date;
 pub use date::Day;
 pub use date::Month;
 pub use date::Year;
+pub use directory::prepare_directory;
 pub mod edit_details;
 pub mod edit_tags;
 

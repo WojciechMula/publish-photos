@@ -1,10 +1,9 @@
 use clap::Parser;
 use db::Database;
 use db::Post;
+use db::prepare_directory;
 use std::path::Path;
 use std::path::PathBuf;
-
-type Error = Box<dyn std::error::Error + 'static>;
 
 #[derive(Parser, Debug)]
 struct Options {
@@ -25,12 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + 'static>> {
     let db = Database::from_file(&path)?;
 
     let dst_dir = Path::new("/dev/shm/post");
-    if !dst_dir.exists() {
-        println!("creating {}", dst_dir.display());
-        std::fs::create_dir_all(dst_dir)?;
-    } else {
-        clean_directory(dst_dir)?;
-    }
+    prepare_directory(dst_dir)?;
 
     let pred = |post: &&Post| -> bool { opts.labels.iter().all(|s| post.labels.contains(s)) };
 
@@ -43,17 +37,6 @@ fn main() -> Result<(), Box<dyn std::error::Error + 'static>> {
         std::fs::copy(src, dst)?;
 
         n += 1;
-    }
-
-    Ok(())
-}
-
-fn clean_directory(dst_dir: &Path) -> Result<(), Error> {
-    for entry in dst_dir.read_dir()? {
-        let entry = entry?;
-        let path = entry.path();
-        println!("removing {}", path.display());
-        std::fs::remove_file(path)?;
     }
 
     Ok(())

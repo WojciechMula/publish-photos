@@ -1,6 +1,7 @@
 use db::Database;
 use db::Post;
 use db::Species;
+use db::prepare_directory;
 use std::env::args;
 use std::path::Path;
 use std::path::PathBuf;
@@ -29,12 +30,7 @@ fn main() -> Result {
     };
 
     let dst_dir = Path::new("/dev/shm/species");
-    if !dst_dir.exists() {
-        println!("creating {}", dst_dir.display());
-        std::fs::create_dir_all(dst_dir)?;
-    } else {
-        clean_directory(dst_dir)?;
-    }
+    prepare_directory(dst_dir)?;
 
     let path = PathBuf::from(db_path);
     println!("loading {}", path.display());
@@ -107,17 +103,6 @@ fn help() {
     println!("Usage:");
     println!();
     println!("listspecies <db-path> <year> <category>");
-}
-
-fn clean_directory(dst_dir: &Path) -> Result {
-    for entry in dst_dir.read_dir()? {
-        let entry = entry?;
-        let path = entry.path();
-        println!("removing {}", path.display());
-        std::fs::remove_file(path)?;
-    }
-
-    Ok(())
 }
 
 fn mk_letter(k: usize) -> char {

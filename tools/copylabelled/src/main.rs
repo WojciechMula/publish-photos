@@ -4,6 +4,7 @@ use db::Month;
 use db::Post;
 use db::Selector;
 use db::err;
+use db::prepare_directory;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -57,16 +58,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + 'static>> {
 
     let dst_dir = Path::new("/dev/shm/wydruk");
 
-    let mut printed = false;
-    for entry in dst_dir.read_dir()? {
-        let entry = entry?;
-        let path = entry.path();
-        if !printed {
-            println!("cleaning {}", dst_dir.display());
-            printed = true;
-        }
-        std::fs::remove_file(path)?;
-    }
+    prepare_directory(dst_dir)?;
 
     let pred = |post: &&Post| -> bool {
         sel.matches(&post.date) && post.labels.iter().any(|s| *s == opts.tag)
