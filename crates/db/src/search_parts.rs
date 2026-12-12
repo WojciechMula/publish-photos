@@ -14,6 +14,15 @@ impl SearchParts {
         }
     }
 
+    pub fn add_multiple(&mut self, s: &str) {
+        for word in s.split_whitespace() {
+            let word = word.trim();
+            if !word.is_empty() {
+                self.parts.push(word.to_lowercase());
+            }
+        }
+    }
+
     pub fn get(&self) -> &[String] {
         &self.parts
     }

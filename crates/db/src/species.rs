@@ -12,10 +12,16 @@ use std::fmt::Formatter;
 pub struct Species {
     pub latin: Latin,
     pub taxonomic_rank: TaxonomicRank,
+
     pub pl: String,
+    #[serde(rename = "pl_alt")]
+    pub pl_alternatives: Option<Vec<String>>,
     pub wikipedia_pl: String,
     pub insektarium_pl: String,
+
     pub en: String,
+    #[serde(rename = "en_alt")]
+    pub en_alternatives: Option<Vec<String>>,
     pub wikipedia_en: String,
     pub category: Option<String>,
 
@@ -106,6 +112,11 @@ impl Species {
             changed = true;
         }
 
+        if self.pl_alternatives != other.pl_alternatives {
+            self.pl_alternatives = other.pl_alternatives.clone();
+            changed = true;
+        }
+
         if self.wikipedia_pl != other.wikipedia_pl {
             self.wikipedia_pl = other.wikipedia_pl.clone();
             changed = true;
@@ -118,6 +129,11 @@ impl Species {
 
         if self.en != other.en {
             self.en = other.en.clone();
+            changed = true;
+        }
+
+        if self.en_alternatives != other.en_alternatives {
+            self.en_alternatives = other.en_alternatives.clone();
             changed = true;
         }
 
@@ -144,14 +160,23 @@ impl Species {
     }
 
     pub fn refresh(&mut self) {
-        let items = [&self.latin.0, &self.pl, &self.en];
-
         self.search_parts.clear();
         self.search_parts.add(self.taxonomic_rank.en_name());
         self.search_parts.add(self.taxonomic_rank.pl_name());
-        for item in items {
-            for part in item.split_whitespace() {
-                self.search_parts.add(part);
+
+        self.search_parts.add_multiple(&self.latin.0);
+        self.search_parts.add_multiple(&self.pl);
+        self.search_parts.add_multiple(&self.en);
+
+        if let Some(alt) = self.pl_alternatives.as_ref() {
+            for item in alt {
+                self.search_parts.add_multiple(item);
+            }
+        }
+
+        if let Some(alt) = self.en_alternatives.as_ref() {
+            for item in alt {
+                self.search_parts.add_multiple(item);
             }
         }
 

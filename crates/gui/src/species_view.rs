@@ -315,6 +315,18 @@ fn block(
                         result = Some(ClipboardValue::generic(species.pl.clone()).into());
                     }
                 });
+
+                if let Some(vec) = species.pl_alternatives.as_ref() {
+                    for text in vec {
+                        ui.horizontal(|ui| {
+                            icon_pl(ui);
+                            ui.label(text);
+                            if !text.is_empty() && ui.button(ICON_CONTENT_COPY).clicked() {
+                                result = Some(ClipboardValue::generic(text.clone()).into());
+                            }
+                        });
+                    }
+                }
             }
 
             if has_english(species) {
@@ -327,6 +339,18 @@ fn block(
                         result = Some(ClipboardValue::generic(species.en.clone()).into());
                     }
                 });
+
+                if let Some(vec) = species.en_alternatives.as_ref() {
+                    for text in vec {
+                        ui.horizontal(|ui| {
+                            icon_en(ui);
+                            ui.label(text);
+                            if !text.is_empty() && ui.button(ICON_CONTENT_COPY).clicked() {
+                                result = Some(ClipboardValue::generic(text.clone()).into());
+                            }
+                        });
+                    }
+                }
             }
 
             if let Some(category) = &species.category {

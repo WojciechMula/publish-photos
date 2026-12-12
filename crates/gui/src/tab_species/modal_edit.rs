@@ -31,7 +31,9 @@ use std::collections::BTreeSet;
 use std::collections::VecDeque;
 use url::Url;
 
+use crate::icons::ICON_ADD;
 use crate::icons::ICON_CONTENT_PASTE;
+use crate::icons::ICON_DELETE;
 use crate::icons::ICON_WARNING;
 
 const ID_PREFIX: &str = "modal-edit-species";
@@ -56,7 +58,15 @@ pub enum Message {
     ChangeLatin(Latin),
     ChangeTaxonomicRank(TaxonomicRank),
     ChangePolish(String),
+    ChangePolishAlt(usize, String),
+    AddPolishAlt(String),
+    DelPolishAlt(usize),
+
     ChangeEnglish(String),
+    ChangeEnglishAlt(usize, String),
+    AddEnglishAlt(String),
+    DelEnglishAlt(usize),
+
     ChangeInsektariumPl(String),
     ChangeWikipediaPl(String),
     ChangeWikipediaEn(String),
@@ -72,7 +82,13 @@ impl Message {
             Self::ChangeLatin(_) => unreachable!(),
             Self::ChangeTaxonomicRank(_) => unreachable!(),
             Self::ChangePolish(_) => unreachable!(),
+            Self::ChangePolishAlt(..) => unreachable!(),
+            Self::AddPolishAlt(..) => unreachable!(),
+            Self::DelPolishAlt(..) => unreachable!(),
             Self::ChangeEnglish(_) => unreachable!(),
+            Self::ChangeEnglishAlt(..) => unreachable!(),
+            Self::AddEnglishAlt(..) => unreachable!(),
+            Self::DelEnglishAlt(..) => unreachable!(),
             Self::ChangeWikipediaPl(_) => unreachable!(),
             Self::ChangeInsektariumPl(_) => unreachable!(),
             Self::ChangeWikipediaEn(_) => unreachable!(),
@@ -218,8 +234,62 @@ impl ModalEdit {
                 self.new.pl = text;
                 self.validate(db);
             }
+            Message::AddPolishAlt(text) => {
+                if let Some(vec) = self.new.pl_alternatives.as_mut() {
+                    vec.push(text);
+                } else {
+                    self.new.pl_alternatives = Some(vec![text]);
+                }
+                self.validate(db);
+            }
+            Message::DelPolishAlt(id) => {
+                if let Some(vec) = self.new.pl_alternatives.as_mut() {
+                    if vec.get(id).is_some() {
+                        vec.remove(id);
+                    }
+                    if vec.is_empty() {
+                        self.new.pl_alternatives = None;
+                    }
+                }
+                self.validate(db);
+            }
+            Message::ChangePolishAlt(id, text) => {
+                if let Some(vec) = self.new.pl_alternatives.as_mut() {
+                    if let Some(val) = vec.get_mut(id) {
+                        *val = text;
+                    }
+                }
+                self.validate(db);
+            }
             Message::ChangeEnglish(text) => {
                 self.new.en = text;
+                self.validate(db);
+            }
+            Message::AddEnglishAlt(text) => {
+                if let Some(vec) = self.new.en_alternatives.as_mut() {
+                    vec.push(text);
+                } else {
+                    self.new.en_alternatives = Some(vec![text]);
+                }
+                self.validate(db);
+            }
+            Message::DelEnglishAlt(id) => {
+                if let Some(vec) = self.new.en_alternatives.as_mut() {
+                    if vec.get(id).is_some() {
+                        vec.remove(id);
+                    }
+                    if vec.is_empty() {
+                        self.new.en_alternatives = None;
+                    }
+                }
+                self.validate(db);
+            }
+            Message::ChangeEnglishAlt(id, text) => {
+                if let Some(vec) = self.new.en_alternatives.as_mut() {
+                    if let Some(val) = vec.get_mut(id) {
+                        *val = text;
+                    }
+                }
                 self.validate(db);
             }
             Message::ChangeWikipediaPl(text) => {
@@ -293,7 +363,6 @@ impl ModalEdit {
     ) {
         Panel::left(fmt!("{ID_PREFIX}-left"))
             .resizable(false)
-            //.min_width(style.image.preview_width)
             .show(ui, |ui| {
                 if let Some(species) = &self.original {
                     ScrollArea::vertical()
@@ -367,11 +436,31 @@ impl ModalEdit {
                 ui.end_row();
 
                 icon_pl(ui);
-                if let Some(val) = edit(ui, &self.new.pl) {
-                    queue.push_back(Message::ChangePolish(val));
-                }
+                ui.horizontal(|ui| {
+                    if let Some(val) = edit(ui, &self.new.pl) {
+                        queue.push_back(Message::ChangePolish(val));
+                    }
+                    if ui.button(ICON_ADD).clicked() {
+                        queue.push_back(Message::AddPolishAlt("".to_owned()));
+                    }
+                });
 
                 ui.end_row();
+
+                if let Some(vec) = self.new.pl_alternatives.as_ref() {
+                    for (id, text) in vec.iter().enumerate() {
+                        icon_pl(ui);
+                        ui.horizontal(|ui| {
+                            if let Some(val) = edit(ui, text) {
+                                queue.push_back(Message::ChangePolishAlt(id, val));
+                            }
+                            if ui.button(ICON_DELETE).clicked() {
+                                queue.push_back(Message::DelPolishAlt(id));
+                            }
+                        });
+                        ui.end_row();
+                    }
+                }
 
                 ui.label("wiki");
                 ui.horizontal(|ui| {
@@ -413,11 +502,30 @@ impl ModalEdit {
                 ui.end_row();
 
                 icon_en(ui);
-                if let Some(val) = edit(ui, &self.new.en) {
-                    queue.push_back(Message::ChangeEnglish(val));
-                }
-
+                ui.horizontal(|ui| {
+                    if let Some(val) = edit(ui, &self.new.en) {
+                        queue.push_back(Message::ChangeEnglish(val));
+                    }
+                    if ui.button(ICON_ADD).clicked() {
+                        queue.push_back(Message::AddEnglishAlt("".to_owned()));
+                    }
+                });
                 ui.end_row();
+
+                if let Some(vec) = self.new.en_alternatives.as_ref() {
+                    for (id, text) in vec.iter().enumerate() {
+                        icon_en(ui);
+                        ui.horizontal(|ui| {
+                            if let Some(val) = edit(ui, text) {
+                                queue.push_back(Message::ChangeEnglishAlt(id, val));
+                            }
+                            if ui.button(ICON_DELETE).clicked() {
+                                queue.push_back(Message::DelEnglishAlt(id));
+                            }
+                        });
+                        ui.end_row();
+                    }
+                }
 
                 ui.label("wiki");
                 ui.horizontal(|ui| {
