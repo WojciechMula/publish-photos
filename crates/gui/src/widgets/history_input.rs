@@ -213,9 +213,14 @@ impl HistoryInput {
                 false
             }
             HistoryInputAction::Delete => {
-                if let Some(cursor) = &mut self.cursor {
-                    self.filtered.remove(*cursor);
-                    *cursor = self.filtered.len() - 1;
+                if let Some(cursor) = self.cursor {
+                    let removed = self.filtered.remove(cursor);
+                    self.history.retain(|text| *text != removed);
+                    self.cursor = self
+                        .filtered
+                        .len()
+                        .checked_sub(1)
+                        .map(|last| cursor.min(last));
                 }
                 false
             }
@@ -246,5 +251,28 @@ impl HistoryInput {
     pub fn restore(&mut self, ctx: &Context) {
         self.history = ctx.data_mut(|data| data.get_persisted(self.id).unwrap_or_default());
         self.update_filter();
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn delete_removes_entries_from_history() {
+        let mut input = HistoryInput::new(Id::unique("test"));
+        for text in ["ant", "bee"] {
+            input.update(HistoryInputAction::Changed(text.to_owned()));
+            input.update(HistoryInputAction::Commit);
+        }
+        input.update(HistoryInputAction::ShowAll);
+
+        input.update(HistoryInputAction::Delete);
+        assert_eq!(input.history, ["ant"]);
+        assert_eq!(input.cursor, Some(0));
+
+        input.update(HistoryInputAction::Delete);
+        assert!(input.history.is_empty());
+        assert_eq!(input.cursor, None);
     }
 }
