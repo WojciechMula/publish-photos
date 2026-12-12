@@ -142,7 +142,8 @@ impl ModalDescription {
 
                     let cont = ConfirmOption::new("Continue").with_key(Key::Escape);
 
-                    let confirm = Confirm::new("The tags got changed.", vec![abort, save, cont]);
+                    let confirm =
+                        Confirm::new("The description got changed.", vec![abort, save, cont]);
 
                     tab_queue.push_back(TabMessage::Confirm(confirm));
                 } else {
