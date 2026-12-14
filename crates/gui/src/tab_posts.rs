@@ -36,7 +36,6 @@ use crate::image_cache::ImageCache;
 use crate::keyboard::KeyboardMapping;
 use crate::labels::LabelEntry;
 use crate::style::Style;
-use crate::tab_posts::filter::render_selector;
 use crate::tab_species::Message as TabSpeciesMessage;
 use crate::widgets::checkmark;
 use crate::widgets::clickable_label_button;
@@ -1332,7 +1331,7 @@ impl TabPosts {
         resp.contains_pointer()
     }
 
-    fn draw_selectors(&self, ui: &mut Ui, db: &Database, queue: &mut MessageQueue) {
+    fn draw_selectors(&mut self, ui: &mut Ui, db: &Database, queue: &mut MessageQueue) {
         let mut filter = self.selector_filter.clone();
 
         ui.horizontal(|ui| {
@@ -1380,14 +1379,9 @@ impl TabPosts {
                         continue;
                     }
 
-                    let resp = render_selector(
-                        ui,
-                        db,
-                        10.0,
-                        self.filter.get_image_state(),
-                        selector,
-                        &mut current,
-                    );
+                    let resp = self
+                        .filter
+                        .render_selector(ui, db, 10.0, selector, &mut current);
 
                     if self.selector_scroll_to && *selector == self.filter.get_current() {
                         resp.inner.scroll_to_me(None);

@@ -15,10 +15,12 @@ use egui::Button;
 use egui::ComboBox;
 use egui::InnerResponse;
 use egui::Response;
+use egui::RichText;
 use egui::Ui;
 use query::Expr;
 use serde::Deserialize;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::collections::VecDeque;
 
 use crate::icons::ICON_CALENDAR_MONTH;
@@ -29,6 +31,7 @@ pub struct Filter {
     pub search_box: SearchBox,
     pub filter: FilterState,
 
+    counters: Counters,
     icon_width: f32,
 }
 
@@ -37,6 +40,7 @@ impl Default for Filter {
         Self {
             filter: FilterState::default(),
             search_box: SearchBox::new(fmt!("{ID_PREFIX}-phrase")),
+            counters: Counters::default(),
             icon_width: 0.0,
         }
     }
@@ -62,10 +66,6 @@ impl Filter {
 
     pub fn get_current(&self) -> Selector {
         self.filter.current
-    }
-
-    pub fn get_image_state(&self) -> &ImageState {
-        &self.filter.image_state
     }
 
     pub fn is_extra_filter_enabled(&self) -> bool {
@@ -101,20 +101,16 @@ impl Filter {
             }
         }
 
-        let selected_text = {
-            let view = db.picture_views.views.get(&self.filter.current).unwrap();
-
-            format_selector(
-                &self.filter.current,
-                count_pictures(view, db, &self.filter.image_state),
-            )
-        };
+        let selected_text = format_selector(
+            &self.filter.current,
+            self.counters.get(self.filter.current, db, &self.filter),
+        );
 
         ComboBox::from_id_salt("tab-images-filter-combo-box")
             .selected_text(selected_text)
             .show_ui(ui, |ui| {
                 if !self.filter.selector_history.is_empty() {
-                    ui.label(egui::RichText::new("History").italics());
+                    ui.label(RichText::new("History").italics());
 
                     let mut current = self.filter.current;
                     for selector in self.filter.selector_history.iter() {
@@ -122,7 +118,8 @@ impl Filter {
                             ui,
                             db,
                             0.0,
-                            &self.filter.image_state,
+                            &self.filter,
+                            &mut self.counters,
                             selector,
                             &mut current,
                         );
@@ -182,25 +179,35 @@ impl Filter {
         }
     }
 
+    pub fn render_selector(
+        &mut self,
+        ui: &mut Ui,
+        db: &Database,
+        icon_width: f32,
+        selector: &Selector,
+        current: &mut Selector,
+    ) -> InnerResponse<Response> {
+        render_selector(
+            ui,
+            db,
+            icon_width,
+            &self.filter,
+            &mut self.counters,
+            selector,
+            current,
+        )
+    }
+
     pub fn make_view(&mut self, db: &Database) -> Vec<PostId> {
+        // Any change of the filter or the database ends up here.
+        self.counters.clear();
+
         let mut tmp = Vec::<(PostId, (Date, String))>::new();
         for post in db
             .posts
             .iter()
-            .filter(|post| self.filter.matches(post))
-            .filter(|post| {
-                self.filter.query.as_ref().is_none_or(|query| {
-                    if let Some(species_id) = &post.species_id {
-                        if let Some(species) = db.species_by_id(species_id) {
-                            query.matches_chain(post.search_parts.get(), species.search_parts.get())
-                        } else {
-                            query.matches(post.search_parts.get())
-                        }
-                    } else {
-                        query.matches(post.search_parts.get())
-                    }
-                })
-            })
+            .filter(|post| self.filter.current.matches(&post.date))
+            .filter(|post| self.filter.matches(db, post))
         {
             let stem = file_stem(&post.file.rel_path);
             let item = (post.id, (post.date, stem));
@@ -215,19 +222,31 @@ impl Filter {
     }
 }
 
-pub fn render_selector(
+fn render_selector(
     ui: &mut Ui,
     db: &Database,
     icon_width: f32,
-    image_state: &ImageState,
+    filter: &FilterState,
+    counters: &mut Counters,
     selector: &Selector,
     current: &mut Selector,
 ) -> InnerResponse<Response> {
-    let label = if let Some(view) = db.picture_views.views.get(selector) {
-        format_selector(selector, count_pictures(view, db, image_state))
+    // Counting is costly, do it only for rows which are on screen.
+    //
+    // Keep in mind: the row position is guessed before drawing, assuming a vertical
+    // layout and rows of the `interact_size.y` height. Checking the rectangle of the
+    // drawn button would not depend on that, but the numbers would flicker.
+    let top = ui.cursor().top();
+    let row = egui::Rangef::new(top, top + ui.spacing().interact_size.y);
+    let count = if ui.clip_rect().y_range().intersects(row) {
+        counters.get(*selector, db, filter)
     } else {
-        "".to_owned()
+        0
     };
+    let mut label = RichText::new(format_selector(selector, count));
+    if count == 0 {
+        label = label.weak();
+    }
 
     ui.horizontal(|ui| {
         match selector {
@@ -271,17 +290,23 @@ fn format_selector(selector: &Selector, count: usize) -> String {
     }
 }
 
-fn count_pictures(view: &[PostId], db: &Database, image_state: &ImageState) -> usize {
-    match image_state {
-        ImageState::Any => view.len(),
-        ImageState::Unpublished => view
-            .iter()
-            .filter(|post_id| db.post(post_id).is_unpublished())
-            .count(),
-        ImageState::Published => view
-            .iter()
-            .filter(|post_id| db.post(post_id).is_published())
-            .count(),
+/// Lazily computed numbers of posts matching the filter.
+#[derive(Default)]
+struct Counters(HashMap<Selector, usize>);
+
+impl Counters {
+    fn get(&mut self, selector: Selector, db: &Database, filter: &FilterState) -> usize {
+        *self.0.entry(selector).or_insert_with(|| {
+            db.picture_views.get(selector).map_or(0, |view| {
+                view.iter()
+                    .filter(|post_id| filter.matches(db, db.post(post_id)))
+                    .count()
+            })
+        })
+    }
+
+    fn clear(&mut self) {
+        self.0.clear();
     }
 }
 
@@ -420,6 +445,7 @@ impl FilterState {
             return true;
         }
 
+        // On error keep the last valid query, so that the view and the counters agree.
         match Expr::new(&self.phrase) {
             Ok(expr) => {
                 self.query = Some(expr);
@@ -428,7 +454,6 @@ impl FilterState {
                 true
             }
             Err(err) => {
-                self.query = None;
                 self.query_err = err.to_string();
 
                 false
@@ -437,11 +462,12 @@ impl FilterState {
     }
 
     fn set_phrase(&mut self, phrase: &str) -> bool {
+        let phrase = phrase.trim();
         if phrase == self.phrase {
             return false;
         }
 
-        self.phrase = phrase.trim().to_owned();
+        self.phrase = phrase.to_owned();
         self.refresh_query()
     }
 
@@ -449,12 +475,9 @@ impl FilterState {
         self.extra || !self.phrase.is_empty()
     }
 
-    fn matches(&self, post: &Post) -> bool {
+    /// Checks all criteria but the date selector.
+    fn matches(&self, db: &Database, post: &Post) -> bool {
         if !self.image_state.matches(post) {
-            return false;
-        }
-
-        if !self.current.matches(&post.date) {
             return false;
         }
 
@@ -468,7 +491,12 @@ impl FilterState {
             }
         }
 
-        true
+        self.query.as_ref().is_none_or(|query| {
+            let species = db.species_by_maybe_id(&post.species_id);
+            let species_parts = species.map_or(&[][..], |species| species.search_parts.get());
+
+            query.matches_chain(post.search_parts.get(), species_parts)
+        })
     }
 
     fn set_current(&mut self, sel: Selector) {
