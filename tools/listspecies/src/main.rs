@@ -62,23 +62,22 @@ fn main() -> Result {
 
     result.sort_by_key(|s| s.latin.clone());
 
-    for (k, species) in result.iter().enumerate() {
+    let mut i = 1;
+    for species in result.iter() {
         let species_id = Some(species.id());
 
         let latin = species.latin.as_str();
         let pl = species.pl_primary().map_or("", String::as_str);
 
-        let letter = mk_letter(k);
-
-        for (i, post) in db
+        for post in db
             .posts
             .iter()
             .filter(pred)
             .filter(|post| post.species_id == species_id)
-            .enumerate()
         {
             let src = &post.file.full_path;
-            let dst = dst_dir.join(format!("{letter}-{:02}-{latin}-{pl}.jpg", i + 1));
+            let dst = dst_dir.join(format!("{i:03}-{latin}-{pl}.jpg"));
+            i += 1;
             if !dst.exists() {
                 println!("copying {} to {}", src.display(), dst.display());
                 std::fs::copy(src, dst)?;
@@ -86,13 +85,13 @@ fn main() -> Result {
         }
     }
 
-    for (k, species) in result.iter().enumerate() {
+    let empty = String::new();
+    for species in result.iter() {
         println!(
-            "{} | {:30} | {:30} | {:30}",
-            mk_letter(k),
+            "{:30} | {:30} | {:30}",
             species.latin.as_str(),
-            species.pl.join(", "),
-            species.en.join(", ")
+            species.pl_primary().unwrap_or(&empty),
+            species.en_primary().unwrap_or(&empty),
         );
     }
 
@@ -103,12 +102,4 @@ fn help() {
     println!("Usage:");
     println!();
     println!("listspecies <db-path> <year> <category>");
-}
-
-fn mk_letter(k: usize) -> char {
-    if k < 26 {
-        (b'A' + k as u8) as char
-    } else {
-        'Z'
-    }
 }
