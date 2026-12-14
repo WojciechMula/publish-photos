@@ -63,6 +63,38 @@ impl Post {
     }
 }
 
+/// The editable part of a post.
+#[derive(PartialEq)]
+pub(crate) struct PostState {
+    published: PublishedState,
+    pl: String,
+    en: String,
+    tags: TagList,
+    pub species_id: Option<SpeciesId>,
+    is_example: bool,
+    social_media: SocialMediaState,
+    labels: Vec<String>,
+}
+
+impl PostState {
+    pub fn of(post: &Post) -> Self {
+        // Toggling a label off and on moves it, which is not a real change.
+        let mut labels: Vec<String> = post.labels.iter().cloned().collect();
+        labels.sort();
+
+        Self {
+            published: post.published.clone(),
+            pl: post.pl.clone(),
+            en: post.en.clone(),
+            tags: post.tags.clone(),
+            species_id: post.species_id.clone(),
+            is_example: post.is_example,
+            social_media: post.social_media.clone(),
+            labels,
+        }
+    }
+}
+
 #[derive(Default, Serialize, Deserialize, Clone, PartialEq, Eq)]
 pub struct FileMetadata {
     pub rel_path: PathBuf,
@@ -74,7 +106,7 @@ pub struct FileMetadata {
     pub full_path: PathBuf,
 }
 
-#[derive(Default, Debug, Clone, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SocialMediaState {
     pub facebook_url: String,
     pub instagram_url: String,

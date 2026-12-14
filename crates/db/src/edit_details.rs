@@ -1,6 +1,7 @@
 use crate::Database;
 use crate::Post;
 use crate::PostId;
+use crate::PostState;
 use crate::SpeciesId;
 use crate::TagList;
 use crate::Transaction;
@@ -47,6 +48,7 @@ pub fn apply(actions: Vec<EditDetails>, db: &mut Database) {
         return;
     };
 
+    let before = PostState::of(db.post(&id));
     let post = db.post_mut(&id);
     let reverse: Vec<EditDetails> = actions
         .into_iter()
@@ -58,6 +60,7 @@ pub fn apply(actions: Vec<EditDetails>, db: &mut Database) {
 
     if !reverse.is_empty() {
         post.refresh();
+        db.saved_posts.entry(id).or_insert(before);
         db.undo.push(Transaction { post: id, reverse });
         db.current_version.posts += 1;
     }
@@ -80,6 +83,9 @@ pub fn undo_post(id: PostId, db: &mut Database) {
 }
 
 fn revert(transaction: Transaction, db: &mut Database) {
+    let before = PostState::of(db.post(&transaction.post));
+    db.saved_posts.entry(transaction.post).or_insert(before);
+
     let post = db.post_mut(&transaction.post);
     for action in transaction.reverse.into_iter().rev() {
         apply_aux(action, post);
@@ -222,7 +228,7 @@ mod test {
         let mut db = database();
         apply(vec![EditDetails::SetPolish(A, String::new())], &mut db);
 
-        assert!(!db.is_post_dirty(A));
+        assert!(!db.is_post_modified(A));
         assert_eq!(undo_last(&mut db), None);
     }
 
@@ -246,8 +252,8 @@ mod test {
 
         assert_eq!(db.post(&A).pl, "");
         assert_eq!(db.post(&B).pl, "b");
-        assert!(!db.is_post_dirty(A));
-        assert!(db.is_post_dirty(B));
+        assert!(!db.is_post_modified(A));
+        assert!(db.is_post_modified(B));
     }
 
     #[test]
@@ -269,5 +275,40 @@ mod test {
 
         undo_last(&mut db);
         assert_eq!(db.post(&A).species_id, Some(renamed.id()));
+    }
+
+    #[test]
+    fn saving_keeps_undo_stack() {
+        let mut db = database();
+        apply(vec![EditDetails::SetPolish(A, "a".to_owned())], &mut db);
+        assert!(db.is_dirty());
+
+        db.mark_saved();
+        assert!(!db.is_dirty());
+        assert!(!db.is_post_modified(A));
+        assert!(db.can_undo_post(A));
+
+        // undoing a saved change modifies the post again
+        undo_last(&mut db);
+        assert!(db.is_dirty());
+        assert!(db.is_post_modified(A));
+
+        // and repeating it brings back the saved state
+        apply(vec![EditDetails::SetPolish(A, "a".to_owned())], &mut db);
+        assert!(!db.is_dirty());
+    }
+
+    #[test]
+    fn order_of_labels_is_not_a_change() {
+        let mut db = database();
+        for label in ["x", "y"] {
+            apply(vec![EditDetails::ToggleLabel(A, label.to_owned())], &mut db);
+        }
+        db.mark_saved();
+
+        apply(vec![EditDetails::ToggleLabel(A, "x".to_owned())], &mut db);
+        assert!(db.is_dirty());
+        undo_last(&mut db);
+        assert!(!db.is_dirty());
     }
 }

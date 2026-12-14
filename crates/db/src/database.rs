@@ -5,6 +5,7 @@ use crate::PictureViewsBuilder;
 use crate::Post;
 use crate::PostId;
 use crate::PostList;
+use crate::PostState;
 use crate::Selector;
 use crate::Species;
 use crate::SpeciesId;
@@ -53,6 +54,10 @@ pub struct Database {
 
     #[serde(skip)]
     pub(crate) undo: UndoStack,
+
+    /// Saved states of posts edited since the last save.
+    #[serde(skip)]
+    pub(crate) saved_posts: HashMap<PostId, PostState>,
 
     #[serde(skip)]
     pub current_version: Version,
@@ -154,6 +159,11 @@ impl Database {
         let new_id = data.id();
         if new_id != old_id {
             self.undo.rename_species(&old_id, &new_id);
+            for state in self.saved_posts.values_mut() {
+                if state.species_id.as_ref() == Some(&old_id) {
+                    state.species_id = Some(new_id.clone());
+                }
+            }
             let mut changed = false;
             let old_id = Some(old_id);
             for post in self
@@ -193,20 +203,22 @@ impl Database {
             return true;
         }
 
-        if self.current_version.posts != self.saved_version.posts {
-            return !self.undo.is_empty();
-        }
-
-        false
+        self.saved_posts.keys().any(|id| self.is_post_modified(*id))
     }
 
-    /// Returns true if the post has changes which can be undone.
-    pub fn is_post_dirty(&self, id: PostId) -> bool {
+    /// Returns true if the post differs from its saved state.
+    pub fn is_post_modified(&self, id: PostId) -> bool {
+        self.saved_posts
+            .get(&id)
+            .is_some_and(|saved| *saved != PostState::of(self.post(&id)))
+    }
+
+    pub fn can_undo_post(&self, id: PostId) -> bool {
         self.undo.contains(id)
     }
 
     pub fn mark_saved(&mut self) {
-        self.undo.clear();
+        self.saved_posts.clear();
         self.saved_version = self.current_version.clone();
     }
 

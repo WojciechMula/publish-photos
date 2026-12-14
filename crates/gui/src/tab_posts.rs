@@ -1449,7 +1449,7 @@ impl TabPosts {
             queue.push_back(Message::EditSpecies(post.id));
         }
 
-        let enabled = db.is_post_dirty(post.id);
+        let enabled = db.can_undo_post(post.id);
         let button = Button::new(fmt!("{ICON_UNDO} Undo post changes"));
         if ui.add_enabled(enabled, button).clicked() {
             queue.push_back(Message::UndoPost(post.id));
@@ -1547,7 +1547,7 @@ impl TabPosts {
                 ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
                     ui.horizontal(|ui| {
                         let label = format!("{}", post.file.rel_path.display());
-                        if db.is_post_dirty(post.id) {
+                        if db.is_post_modified(post.id) {
                             ui.colored_label(style.modified, RichText::new(label).heading());
                         } else {
                             ui.heading(label);

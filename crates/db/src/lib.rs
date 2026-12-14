@@ -20,6 +20,7 @@ pub mod edit_tags;
 mod post;
 pub use post::FileMetadata;
 pub use post::Post;
+use post::PostState;
 pub use post::PublishedState;
 pub use post::SocialMediaState;
 

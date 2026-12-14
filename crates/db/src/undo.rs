@@ -37,14 +37,6 @@ impl UndoStack {
         self.0.iter().any(|entry| entry.post == id)
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn clear(&mut self) {
-        self.0.clear();
-    }
-
     pub fn rename_species(&mut self, old: &SpeciesId, new: &SpeciesId) {
         for action in self.0.iter_mut().flat_map(|entry| &mut entry.reverse) {
             if let EditDetails::SetSpecies(_, Some(id)) = action
