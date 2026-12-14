@@ -212,10 +212,11 @@ impl ModalEdit {
                     return;
                 }
 
+                let species = self.sanitized();
                 if self.original.is_some() {
-                    db.update_species(&self.new);
+                    db.update_species(&species);
                 } else {
-                    db.add_species(&self.new);
+                    db.add_species(&species);
                 }
                 tab_queue.push_back(TabMessage::RefreshView);
                 tab_queue.push_back(TabMessage::CloseModal);
@@ -303,8 +304,31 @@ impl ModalEdit {
             return;
         }
 
-        if self.new.latin.is_empty() {
+        let new = self.sanitized();
+
+        if new.latin.is_empty() {
             self.can_save = Err("name cannot be empty".to_string());
+            return;
+        }
+
+        // A locked name cannot be fixed, so do not complain about it.
+        if !self.id_locked && starts_lowercase(new.latin.as_str()) {
+            self.can_save = Err("latin name must be capitalized".to_string());
+            return;
+        }
+
+        if new.pl.iter().any(|name| starts_lowercase(name)) {
+            self.can_save = Err("Polish name must be capitalized".to_string());
+            return;
+        }
+
+        if new.en.iter().any(|name| starts_with_the(name)) {
+            self.can_save = Err("English name cannot start with \"the\"".to_string());
+            return;
+        }
+
+        if new.en.iter().any(|name| starts_lowercase(name)) {
+            self.can_save = Err("English name must be capitalized".to_string());
             return;
         }
 
@@ -312,7 +336,8 @@ impl ModalEdit {
             .species
             .iter()
             .filter(|species| {
-                species.taxonomic_rank == self.new.taxonomic_rank && species.latin == self.new.latin
+                species.taxonomic_rank == new.taxonomic_rank
+                    && species.latin.as_str().trim() == new.latin.as_str().trim()
             })
             .any(|other| {
                 self.original
@@ -326,6 +351,30 @@ impl ModalEdit {
         }
 
         self.can_save = Ok(self.is_modified());
+    }
+
+    /// The species as it is going to be saved.
+    fn sanitized(&self) -> Species {
+        let mut species = self.new.clone();
+
+        // Trimming a locked name would rename the species.
+        if !self.id_locked {
+            species.latin = species.latin.as_str().trim().into();
+        }
+
+        for names in [&mut species.pl, &mut species.en] {
+            for name in names.iter_mut() {
+                *name = name.trim().to_owned();
+            }
+            names.retain(|name| !name.is_empty());
+        }
+
+        species.category = species
+            .category
+            .map(|category| category.trim().to_owned())
+            .filter(|category| !category.is_empty());
+
+        species
     }
 
     fn update_categories(&mut self, db: &Database) {
@@ -605,25 +654,36 @@ impl ModalEdit {
             });
     }
 
+    /// Whether the user changed anything which is going to be saved.
     fn is_modified(&self) -> bool {
+        let new = self.sanitized();
         if let Some(original) = &self.original {
-            self.new != *original
+            self.new != *original && new != *original
         } else {
-            !self.is_empty()
+            !is_empty(&new)
         }
-    }
-
-    fn is_empty(&self) -> bool {
-        self.new.latin.is_empty()
-            && self.new.pl.is_empty()
-            && self.new.wikipedia_pl.is_empty()
-            && self.new.en.is_empty()
-            && self.new.wikipedia_en.is_empty()
     }
 
     pub fn try_close(&mut self) {
         self.queue.push_back(Message::SoftClose);
     }
+}
+
+fn is_empty(species: &Species) -> bool {
+    species.latin.is_empty()
+        && species.pl.is_empty()
+        && species.wikipedia_pl.is_empty()
+        && species.en.is_empty()
+        && species.wikipedia_en.is_empty()
+}
+
+fn starts_lowercase(name: &str) -> bool {
+    name.chars().next().is_some_and(char::is_lowercase)
+}
+
+fn starts_with_the(name: &str) -> bool {
+    name.split_once(' ')
+        .is_some_and(|(first, _)| first.eq_ignore_ascii_case("the"))
 }
 
 fn edit(ui: &mut Ui, curr: &String) -> Option<String> {
@@ -734,5 +794,70 @@ mod test {
         let mut modal = ModalEdit::edit(id, &db);
         modal.new.category = Some("bees".to_owned());
         assert!(save(&mut modal, &mut db));
+    }
+
+    #[test]
+    fn sanitizes_inputs_on_save() {
+        let mut db = Database::default();
+        let mut modal = ModalEdit::new();
+        modal.new.latin = " Apis ".to_owned().into();
+        modal.new.pl = vec![" Pszczoła ".to_owned(), "  ".to_owned()];
+        modal.new.en = vec!["".to_owned(), "Bee ".to_owned()];
+        modal.new.category = Some(" insects ".to_owned());
+
+        assert!(save(&mut modal, &mut db));
+
+        let species = &db.species[0];
+        assert_eq!(species.latin.as_str(), "Apis");
+        assert_eq!(species.pl, ["Pszczoła"]);
+        assert_eq!(species.en, ["Bee"]);
+        assert_eq!(species.category.as_deref(), Some("insects"));
+    }
+
+    #[test]
+    fn rejects_invalid_names() {
+        let mut db = Database::default();
+        let cases = [
+            ("apis", "Pszczoła", "Bee"),
+            ("Apis", " łątka", "Bee"),
+            ("Apis", "Pszczoła", "bee"),
+            ("Apis", "Pszczoła", "The bee"),
+            ("Apis", "Pszczoła", " the bee"),
+        ];
+
+        for (latin, pl, en) in cases {
+            let mut modal = ModalEdit::new();
+            modal.new.latin = latin.to_owned().into();
+            modal.new.pl = vec![pl.to_owned()];
+            modal.new.en = vec![en.to_owned()];
+
+            assert!(!save(&mut modal, &mut db), "{latin:?} {pl:?} {en:?}");
+        }
+
+        // "the" only as a whole word
+        let mut modal = ModalEdit::new_with_hint("Apis".to_owned(), &db);
+        modal.new.en = vec!["Theresa's bee".to_owned()];
+        assert!(save(&mut modal, &mut db));
+    }
+
+    #[test]
+    fn keeps_locked_name_untrimmed() {
+        let mut db = Database::default();
+        db.add_species(&Species {
+            latin: "apis ".to_owned().into(),
+            ..Species::default()
+        });
+        db.refresh_caches();
+        let id = db.species[0].id();
+        db.posts.push(db::Post {
+            species_id: Some(id.clone()),
+            ..db::Post::default()
+        });
+
+        let mut modal = ModalEdit::edit(id.clone(), &db);
+        modal.new.pl = vec!["Pszczoła".to_owned()];
+
+        assert!(save(&mut modal, &mut db));
+        assert_eq!(db.species[0].id(), id);
     }
 }
