@@ -145,30 +145,28 @@ impl ModalDescription {
             }
             Message::SaveAndExit => {
                 tab_queue.push_back(TabMessage::CloseModal);
+                let mut changes = Vec::new();
                 if self.new.pl != self.original.pl {
-                    let msg = EditDetails::SetPolish(self.id, self.new.pl.clone());
-                    tab_queue.push_back(msg.into());
+                    changes.push(EditDetails::SetPolish(self.id, self.new.pl.clone()));
                 }
                 if self.new.en != self.original.en {
-                    let msg = EditDetails::SetEnglish(self.id, self.new.en.clone());
-                    tab_queue.push_back(msg.into());
+                    changes.push(EditDetails::SetEnglish(self.id, self.new.en.clone()));
                 }
                 if self.new.facebook_url != self.original.facebook_url {
-                    let msg = EditDetails::SetSocialMediaLink(
+                    changes.push(EditDetails::SetSocialMediaLink(
                         self.id,
                         self.new.facebook_url.clone(),
                         SocialMediaLink::Facebook,
-                    );
-                    tab_queue.push_back(msg.into());
+                    ));
                 }
                 if self.new.instagram_url != self.original.instagram_url {
-                    let msg = EditDetails::SetSocialMediaLink(
+                    changes.push(EditDetails::SetSocialMediaLink(
                         self.id,
                         self.new.instagram_url.clone(),
                         SocialMediaLink::Instagram,
-                    );
-                    tab_queue.push_back(msg.into());
+                    ));
                 }
+                tab_queue.push_back(TabMessage::EditDetails(changes));
             }
             Message::FocusPolish => {
                 request_focus(ctx, self.pl_text_edit_id);

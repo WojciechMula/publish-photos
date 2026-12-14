@@ -306,11 +306,10 @@ impl ModalSpecies {
                 if self.is_modified() {
                     self.persist_history(ctx);
 
-                    let msg = EditDetails::SetSpecies(self.id, self.new.id.clone());
-                    tab_queue.push_back(msg.into());
-
-                    let msg = EditDetails::Example(self.id, self.new.example);
-                    tab_queue.push_back(msg.into());
+                    tab_queue.push_back(TabMessage::EditDetails(vec![
+                        EditDetails::SetSpecies(self.id, self.new.id.clone()),
+                        EditDetails::Example(self.id, self.new.example),
+                    ]));
                 }
             }
             Message::FocusSearch => {

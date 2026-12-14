@@ -21,6 +21,7 @@ use crate::tab_tag_translations::TabTagTranslations;
 use const_format::formatcp as fmt;
 use db::edit_details::EditDetails;
 use db::Database;
+use db::PostId;
 use eframe::egui::Context;
 use egui::style::ScrollAnimation;
 use egui::Align;
@@ -71,7 +72,9 @@ pub enum Message {
     TabTagGroups(TabTagGroupsMessage),
     TabTagTranslations(TabTagTranslationsMessage),
     OpenModal(Box<dyn ModalWindowTrait>),
-    EditDetails(EditDetails),
+    EditDetails(Vec<EditDetails>),
+    Undo,
+    UndoPost(PostId),
     Copy(ClipboardValue),
     CloseModal,
     SaveDatabase,
@@ -98,6 +101,8 @@ impl Message {
             Self::TabTagTranslations(msg) => msg.name(),
             Self::OpenModal(_) => unreachable!(),
             Self::EditDetails(_) => unreachable!(),
+            Self::Undo => unreachable!(),
+            Self::UndoPost(_) => unreachable!(),
             Self::Copy(..) => unreachable!(),
             Self::CloseModal => unreachable!(),
             Self::SaveDatabase => "save database",
@@ -126,6 +131,8 @@ impl Clone for Message {
             Self::TabTagTranslations(val) => Self::TabTagTranslations(val.clone()),
             Self::OpenModal(_) => unreachable!(),
             Self::EditDetails(val) => Self::EditDetails(val.clone()),
+            Self::Undo => Self::Undo,
+            Self::UndoPost(val) => Self::UndoPost(*val),
             Self::Copy(val) => Self::Copy(val.clone()),
             Self::CloseModal => Self::CloseModal,
             Self::SaveDatabase => Self::SaveDatabase,
@@ -149,7 +156,7 @@ impl Clone for Message {
 
 impl From<EditDetails> for Message {
     fn from(act: EditDetails) -> Self {
-        Message::EditDetails(act)
+        Message::EditDetails(vec![act])
     }
 }
 
@@ -260,8 +267,16 @@ impl Application {
             Message::TabTagTranslations(msg) => {
                 self.tag_translations.queue.push_back(msg);
             }
-            Message::EditDetails(action) => {
-                db::edit_details::apply(action, &mut self.db);
+            Message::EditDetails(actions) => {
+                db::edit_details::apply(actions, &mut self.db);
+            }
+            Message::Undo => {
+                if let Some(id) = db::edit_details::undo_last(&mut self.db) {
+                    self.posts.queue.push_back(TabPostsMessage::Reveal(id));
+                }
+            }
+            Message::UndoPost(id) => {
+                db::edit_details::undo_post(id, &mut self.db);
             }
             Message::CloseModal => {
                 let _ = self.modal_window.pop();

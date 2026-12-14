@@ -61,6 +61,10 @@ pub use selector::SelectorLevel;
 mod taxonomic_rank;
 pub use taxonomic_rank::TaxonomicRank;
 
+mod undo;
+use undo::Transaction;
+use undo::UndoStack;
+
 /// Returns `Err` with a formatted message.
 #[macro_export]
 macro_rules! err {

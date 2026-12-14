@@ -200,7 +200,7 @@ pub enum Message {
         id: PostId,
         field: Field,
     },
-    EditDetails(EditDetails),
+    EditDetails(Vec<EditDetails>),
     PasteTags(PostId, String),
     PasteSpecies(PostId, String),
 
@@ -233,6 +233,9 @@ pub enum Message {
     SelectFirst,
     SelectLast,
     Undo,
+    UndoPost(PostId),
+    Reveal(PostId),
+    RestoreView,
     FocusSearch,
     FilterByDate(Date),
     FilterByMonth(Year, Month),
@@ -305,7 +308,10 @@ impl Message {
             Self::SelectPrevRowsMany => "move selection some position backward",
             Self::SelectFirst => "scroll to the beginning",
             Self::SelectLast => "scroll to the end",
-            Self::Undo => "undo changes",
+            Self::Undo => "undo the last change",
+            Self::UndoPost(_) => unreachable!(),
+            Self::Reveal(_) => unreachable!(),
+            Self::RestoreView => unreachable!(),
             Self::FocusSearch => "focus search bar",
             Self::FocusItem(_) => unreachable!(),
             Self::FilterByDate(_) => unreachable!(),
@@ -347,7 +353,7 @@ impl From<Message> for MainMessage {
 
 impl From<EditDetails> for Message {
     fn from(val: EditDetails) -> Self {
-        Self::EditDetails(val)
+        Self::EditDetails(vec![val])
     }
 }
 
@@ -366,13 +372,6 @@ pub enum Field {
 mod shortcut {
     use super::*;
 
-    const fn ctrl(key: Key) -> KeyboardShortcut {
-        KeyboardShortcut {
-            logical_key: key,
-            modifiers: Modifiers::CTRL,
-        }
-    }
-
     const fn key(key: Key) -> KeyboardShortcut {
         KeyboardShortcut {
             logical_key: key,
@@ -383,7 +382,6 @@ mod shortcut {
     pub const EDIT_DESCRIPTION: KeyboardShortcut = key(Key::E);
     pub const EDIT_TAGS: KeyboardShortcut = key(Key::T);
     pub const EDIT_SPECIES: KeyboardShortcut = key(Key::S);
-    pub const UNDO: KeyboardShortcut = ctrl(Key::Z);
     pub const PUBLISH: KeyboardShortcut = key(Key::P);
     pub const FULLSCREEN: KeyboardShortcut = key(Key::F);
 }
@@ -518,8 +516,8 @@ impl TabPosts {
         main_queue: &mut MainMessageQueue,
     ) {
         match message {
-            Message::EditDetails(edit_details) => {
-                main_queue.push_back(edit_details.into());
+            Message::EditDetails(changes) => {
+                main_queue.push_back(MainMessage::EditDetails(changes));
             }
             Message::PasteTags(post_id, tags_string) => {
                 let mut tags = TagList::default();
@@ -538,10 +536,7 @@ impl TabPosts {
                 }
             }
             Message::RefreshView => {
-                let state = self.save_selected();
-                self.view = self.filter.make_view(db);
-                self.view_grouped = mk_grouped_view(&self.view, db, self.filter.get_current());
-                self.restore_selected(state);
+                self.refresh_view(db);
             }
             Message::EditTags(id) => {
                 assert!(self.modal_window.is_none());
@@ -681,9 +676,22 @@ impl TabPosts {
                 }
             }
             Message::Undo => {
-                if let Some(id) = self.hovered {
-                    queue.push_back(EditDetails::Undo(id).into());
-                }
+                main_queue.push_back(MainMessage::Undo);
+            }
+            Message::UndoPost(id) => {
+                main_queue.push_back(MainMessage::UndoPost(id));
+            }
+            Message::Reveal(id) => {
+                self.filter.reveal(db.post(&id).date);
+                self.refresh_view(db);
+                // Set after the refresh, which may move the selection.
+                self.selected = Some(id);
+                self.scroll_to_selected = true;
+                self.selector_scroll_to = true;
+            }
+            Message::RestoreView => {
+                self.filter.restore();
+                queue.push_back(Message::RefreshView);
             }
             Message::EditDescriptionCurrent => {
                 if let Some(id) = self.hovered {
@@ -928,6 +936,13 @@ impl TabPosts {
         }
     }
 
+    fn refresh_view(&mut self, db: &Database) {
+        let state = self.save_selected();
+        self.view = self.filter.make_view(db);
+        self.view_grouped = mk_grouped_view(&self.view, db, self.filter.get_current());
+        self.restore_selected(state);
+    }
+
     fn set_selected(&mut self, id: Option<PostId>) {
         let changed = self.selected != id;
         self.fullscreen.selected = FullScreenSelectedState::None;
@@ -1010,7 +1025,7 @@ impl TabPosts {
         KeyboardMapping::default()
             .key(Key::Slash, msg(Message::FocusSearch))
             .shortcut(shortcut::PUBLISH, msg(Message::PublishCurrent))
-            .ctrl(Key::Z, msg(Message::Undo))
+            .ctrl_unless_typing(Key::Z, msg(Message::Undo))
             .shortcut(
                 shortcut::EDIT_DESCRIPTION,
                 msg(Message::EditDescriptionCurrent),
@@ -1039,6 +1054,7 @@ impl TabPosts {
 
         KeyboardMapping::default()
             .key(Key::L, msg(Message::ToggleSelectorList))
+            .ctrl_unless_typing(Key::Z, msg(Message::Undo))
             .key(Key::Home, msg(Message::FirstSelector))
             .key(Key::End, msg(Message::LastSelector))
             .ctrl(Key::Home, msg(Message::FirstSameLevelSelector))
@@ -1184,7 +1200,7 @@ impl TabPosts {
                     queue.push_back(Message::SelectNext);
                 }
 
-                resp.context_menu(|ui| self.post_context_menu(ui, post, queue));
+                resp.context_menu(|ui| self.post_context_menu(ui, post, db, queue));
 
                 if self.fullscreen.show_filename {
                     let bg = Color32::from_white_alpha(200);
@@ -1326,7 +1342,7 @@ impl TabPosts {
             queue.push_back(Message::Select(post.id));
         }
 
-        resp.context_menu(|ui| self.post_context_menu(ui, post, queue));
+        resp.context_menu(|ui| self.post_context_menu(ui, post, db, queue));
 
         resp.contains_pointer()
     }
@@ -1394,7 +1410,7 @@ impl TabPosts {
             });
     }
 
-    fn post_context_menu(&self, ui: &mut Ui, post: &Post, queue: &mut MessageQueue) {
+    fn post_context_menu(&self, ui: &mut Ui, post: &Post, db: &Database, queue: &mut MessageQueue) {
         let enabled = match self.filter.get_current() {
             Selector::ByDate(date) => date != post.date,
             _ => true,
@@ -1433,11 +1449,10 @@ impl TabPosts {
             queue.push_back(Message::EditSpecies(post.id));
         }
 
-        let enabled = post.is_dirty();
-        let button =
-            Button::new(fmt!("{ICON_UNDO} Undo")).shortcut_text(format_shortcut(shortcut::UNDO));
+        let enabled = db.is_post_dirty(post.id);
+        let button = Button::new(fmt!("{ICON_UNDO} Undo post changes"));
         if ui.add_enabled(enabled, button).clicked() {
-            queue.push_back(EditDetails::Undo(post.id).into());
+            queue.push_back(Message::UndoPost(post.id));
         }
 
         let enabled = !post.published.as_bool();
@@ -1532,7 +1547,7 @@ impl TabPosts {
                 ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
                     ui.horizontal(|ui| {
                         let label = format!("{}", post.file.rel_path.display());
-                        if post.is_dirty() {
+                        if db.is_post_dirty(post.id) {
                             ui.colored_label(style.modified, RichText::new(label).heading());
                         } else {
                             ui.heading(label);
@@ -1809,7 +1824,7 @@ impl TabPosts {
                 if resp.double_clicked() {
                     queue.push_back(Message::EnterFullScreen);
                 }
-                resp.context_menu(|ui| self.post_context_menu(ui, post, queue));
+                resp.context_menu(|ui| self.post_context_menu(ui, post, db, queue));
             }
         });
 

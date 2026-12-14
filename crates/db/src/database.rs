@@ -16,6 +16,7 @@ use crate::TagTranslations;
 use crate::TranslatedTag;
 use crate::TranslatedTagsView;
 use crate::Translation;
+use crate::UndoStack;
 use crate::Version;
 use serde::Deserialize;
 use serde::Serialize;
@@ -49,6 +50,9 @@ pub struct Database {
 
     #[serde(skip)]
     saved_version: Version,
+
+    #[serde(skip)]
+    pub(crate) undo: UndoStack,
 
     #[serde(skip)]
     pub current_version: Version,
@@ -143,6 +147,7 @@ impl Database {
         let old_id = entry.id();
         let new_id = data.id();
         if new_id != old_id {
+            self.undo.rename_species(&old_id, &new_id);
             let mut changed = false;
             let old_id = Some(old_id);
             for post in self
@@ -183,18 +188,19 @@ impl Database {
         }
 
         if self.current_version.posts != self.saved_version.posts {
-            return self.check_for_dirty_posts();
+            return !self.undo.is_empty();
         }
 
         false
     }
 
-    fn check_for_dirty_posts(&self) -> bool {
-        self.posts.iter().any(|entry| entry.is_dirty())
+    /// Returns true if the post has changes which can be undone.
+    pub fn is_post_dirty(&self, id: PostId) -> bool {
+        self.undo.contains(id)
     }
 
     pub fn mark_saved(&mut self) {
-        self.posts.0.iter_mut().for_each(|entry| entry.undo.clear());
+        self.undo.clear();
         self.saved_version = self.current_version.clone();
     }
 

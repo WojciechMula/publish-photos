@@ -4,6 +4,7 @@ use super::ID_PREFIX;
 use crate::file_stem;
 use crate::gui::text_size;
 use crate::search_box::SearchBox;
+use crate::widgets::HistoryInputAction;
 use crate::ImageCounter;
 use const_format::formatcp as fmt;
 use db::Database;
@@ -32,6 +33,7 @@ pub struct Filter {
     pub filter: FilterState,
 
     counters: Counters,
+    stash: Option<Stash>,
     icon_width: f32,
 }
 
@@ -41,6 +43,7 @@ impl Default for Filter {
             filter: FilterState::default(),
             search_box: SearchBox::new(fmt!("{ID_PREFIX}-phrase")),
             counters: Counters::default(),
+            stash: None,
             icon_width: 0.0,
         }
     }
@@ -145,6 +148,10 @@ impl Filter {
             queue.push_back(Message::SearchBoxAction(action));
         }
 
+        if self.stash.is_some() && ui.button("restore view").clicked() {
+            queue.push_back(Message::RestoreView);
+        }
+
         if !self.filter.query_err.is_empty() {
             let color = ui.visuals().error_fg_color;
             ui.colored_label(color, &self.filter.query_err);
@@ -177,6 +184,44 @@ impl Filter {
                 queue.push_back(Message::RefreshView);
             }
         }
+    }
+
+    /// Shows all posts from the given day, remembering the current settings.
+    pub fn reveal(&mut self, date: Date) {
+        let current = self.filter.settings();
+        let shown = ViewSettings {
+            image_state: ImageState::Any,
+            extra: false,
+            current: Selector::ByDate(date),
+            phrase: String::new(),
+            ..current.clone()
+        };
+
+        if current == shown {
+            return;
+        }
+
+        // Keep the original settings if the user has not left the previously
+        // revealed view.
+        let original = match self.stash.take() {
+            Some(stash) if stash.shown == current => stash.original,
+            _ => current,
+        };
+        self.apply(shown.clone());
+        self.stash = Some(Stash { original, shown });
+    }
+
+    /// Brings back the settings from before `reveal`.
+    pub fn restore(&mut self) {
+        if let Some(stash) = self.stash.take() {
+            self.apply(stash.original);
+        }
+    }
+
+    fn apply(&mut self, settings: ViewSettings) {
+        self.search_box
+            .update(HistoryInputAction::Changed(settings.phrase.clone()));
+        self.filter.apply(settings);
     }
 
     pub fn render_selector(
@@ -288,6 +333,22 @@ fn format_selector(selector: &Selector, count: usize) -> String {
     } else {
         label
     }
+}
+
+/// The part of the filter chosen by the user.
+#[derive(Clone, PartialEq)]
+struct ViewSettings {
+    image_state: ImageState,
+    extra: bool,
+    tag_state: TagState,
+    species_state: SpeciesState,
+    current: Selector,
+    phrase: String,
+}
+
+struct Stash {
+    original: ViewSettings,
+    shown: ViewSettings,
 }
 
 /// Lazily computed numbers of posts matching the filter.
@@ -469,6 +530,27 @@ impl FilterState {
 
         self.phrase = phrase.to_owned();
         self.refresh_query()
+    }
+
+    fn settings(&self) -> ViewSettings {
+        ViewSettings {
+            image_state: self.image_state,
+            extra: self.extra,
+            tag_state: self.tag_state,
+            species_state: self.species_state,
+            current: self.current,
+            phrase: self.phrase.clone(),
+        }
+    }
+
+    fn apply(&mut self, settings: ViewSettings) {
+        self.image_state = settings.image_state;
+        self.extra = settings.extra;
+        self.tag_state = settings.tag_state;
+        self.species_state = settings.species_state;
+        self.current = settings.current;
+        self.phrase = settings.phrase;
+        self.refresh_query();
     }
 
     fn is_enabled(&self) -> bool {

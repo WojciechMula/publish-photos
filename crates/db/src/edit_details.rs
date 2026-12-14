@@ -3,6 +3,7 @@ use crate::Post;
 use crate::PostId;
 use crate::SpeciesId;
 use crate::TagList;
+use crate::Transaction;
 use crate::post::PublishedState;
 
 #[derive(Clone, Debug)]
@@ -15,7 +16,6 @@ pub enum EditDetails {
     SetSpecies(PostId, Option<SpeciesId>),
     SetSocialMediaLink(PostId, String, SocialMediaLink),
     ToggleLabel(PostId, String),
-    Undo(PostId),
 }
 
 #[derive(Clone, Debug)]
@@ -34,41 +34,63 @@ impl EditDetails {
             | Self::SetTags(id, _)
             | Self::SetSpecies(id, _)
             | Self::SetSocialMediaLink(id, _, _)
-            | Self::ToggleLabel(id, _)
-            | Self::Undo(id) => *id,
+            | Self::ToggleLabel(id, _) => *id,
         }
     }
 }
 
-pub fn apply(action: EditDetails, db: &mut Database) {
-    match action {
-        EditDetails::Undo(id) => {
-            let post = db.post_mut(&id);
-            if let Some(undo) = post.undo.pop() {
-                let changed = apply_aux(undo, post).is_some();
-                if changed {
-                    post.refresh();
-                    db.current_version.posts += 1;
-                }
-            }
-        }
+/// Applies changes of a single post made by one user action.
+///
+/// They are undone together.
+pub fn apply(actions: Vec<EditDetails>, db: &mut Database) {
+    let Some(id) = actions.first().map(EditDetails::id) else {
+        return;
+    };
 
-        _ => {
-            let id = action.id();
-            let post = db.post_mut(&id);
-            let undo = apply_aux(action, post);
-            if let Some(undo) = undo {
-                post.undo.push(undo);
-                post.refresh();
-                db.current_version.posts += 1;
-            }
-        }
+    let post = db.post_mut(&id);
+    let reverse: Vec<EditDetails> = actions
+        .into_iter()
+        .filter_map(|action| {
+            assert_eq!(action.id(), id);
+            apply_aux(action, post)
+        })
+        .collect();
+
+    if !reverse.is_empty() {
+        post.refresh();
+        db.undo.push(Transaction { post: id, reverse });
+        db.current_version.posts += 1;
     }
 }
 
-pub fn apply_aux(action: EditDetails, post: &mut Post) -> Option<EditDetails> {
+/// Undoes the latest change. Returns the id of the changed post.
+pub fn undo_last(db: &mut Database) -> Option<PostId> {
+    let transaction = db.undo.pop()?;
+    let id = transaction.post;
+    revert(transaction, db);
+
+    Some(id)
+}
+
+/// Undoes the latest change of the given post.
+pub fn undo_post(id: PostId, db: &mut Database) {
+    if let Some(transaction) = db.undo.pop_post(id) {
+        revert(transaction, db);
+    }
+}
+
+fn revert(transaction: Transaction, db: &mut Database) {
+    let post = db.post_mut(&transaction.post);
+    for action in transaction.reverse.into_iter().rev() {
+        apply_aux(action, post);
+    }
+
+    post.refresh();
+    db.current_version.posts += 1;
+}
+
+fn apply_aux(action: EditDetails, post: &mut Post) -> Option<EditDetails> {
     match action {
-        EditDetails::Undo(_) => unreachable!(),
         EditDetails::SetPublished(id, new_state) => {
             if post.published != new_state {
                 let prev = post.published.clone();
@@ -152,5 +174,100 @@ pub fn apply_aux(action: EditDetails, post: &mut Post) -> Option<EditDetails> {
 
             Some(EditDetails::ToggleLabel(id, label))
         }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::Post;
+    use crate::Species;
+    use std::path::Path;
+
+    fn database() -> Database {
+        let mut db = Database::new(Path::new("/tmp/db.toml"));
+        db.posts.push(Post::default());
+        db.posts.push(Post::default());
+        db.refresh_all_records();
+
+        db
+    }
+
+    fn species(name: &str) -> SpeciesId {
+        SpeciesId::try_from(name.to_owned()).unwrap()
+    }
+
+    const A: PostId = PostId(0);
+    const B: PostId = PostId(1);
+
+    #[test]
+    fn one_action_is_undone_at_once() {
+        let mut db = database();
+        apply(
+            vec![
+                EditDetails::SetPolish(A, "pl".to_owned()),
+                EditDetails::SetEnglish(A, "en".to_owned()),
+            ],
+            &mut db,
+        );
+
+        assert_eq!(undo_last(&mut db), Some(A));
+        assert_eq!(db.post(&A).pl, "");
+        assert_eq!(db.post(&A).en, "");
+        assert_eq!(undo_last(&mut db), None);
+    }
+
+    #[test]
+    fn action_without_changes_is_not_recorded() {
+        let mut db = database();
+        apply(vec![EditDetails::SetPolish(A, String::new())], &mut db);
+
+        assert!(!db.is_post_dirty(A));
+        assert_eq!(undo_last(&mut db), None);
+    }
+
+    #[test]
+    fn latest_change_is_undone_first() {
+        let mut db = database();
+        apply(vec![EditDetails::SetPolish(A, "a".to_owned())], &mut db);
+        apply(vec![EditDetails::SetPolish(B, "b".to_owned())], &mut db);
+
+        assert_eq!(undo_last(&mut db), Some(B));
+        assert_eq!(undo_last(&mut db), Some(A));
+    }
+
+    #[test]
+    fn undo_of_post_skips_other_posts() {
+        let mut db = database();
+        apply(vec![EditDetails::SetPolish(A, "a".to_owned())], &mut db);
+        apply(vec![EditDetails::SetPolish(B, "b".to_owned())], &mut db);
+
+        undo_post(A, &mut db);
+
+        assert_eq!(db.post(&A).pl, "");
+        assert_eq!(db.post(&B).pl, "b");
+        assert!(!db.is_post_dirty(A));
+        assert!(db.is_post_dirty(B));
+    }
+
+    #[test]
+    fn species_rename_updates_undo_stack() {
+        let mut db = database();
+        let entry = Species {
+            latin: species("Aus bus").latin,
+            ..Species::default()
+        };
+        db.add_species(&entry);
+        let old = entry.id();
+
+        apply(vec![EditDetails::SetSpecies(A, Some(old))], &mut db);
+        apply(vec![EditDetails::SetSpecies(A, None)], &mut db);
+
+        let mut renamed = db.species[0].clone();
+        renamed.latin = species("Cus dus").latin;
+        db.update_species(&renamed);
+
+        undo_last(&mut db);
+        assert_eq!(db.post(&A).species_id, Some(renamed.id()));
     }
 }

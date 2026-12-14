@@ -6,10 +6,13 @@ use egui::KeyboardShortcut;
 use egui::Modifiers;
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
+use std::collections::HashSet;
 
 #[derive(Default, Clone, Debug)]
 pub struct KeyboardMapping {
     map: HashMap<Key, Vec<(Modifiers, Message)>>,
+    /// Ctrl shortcuts which text widgets handle on their own.
+    left_to_text: HashSet<Key>,
 }
 
 impl KeyboardMapping {
@@ -21,6 +24,12 @@ impl KeyboardMapping {
     pub fn ctrl(mut self, key: Key, msg: Message) -> Self {
         self.add(key, Modifiers::COMMAND.plus(Modifiers::CTRL), msg);
         self
+    }
+
+    /// Ctrl shortcut which is inactive while a text widget has focus.
+    pub fn ctrl_unless_typing(mut self, key: Key, msg: Message) -> Self {
+        self.left_to_text.insert(key);
+        self.ctrl(key, msg)
     }
 
     pub fn shortcut(mut self, shortcut: KeyboardShortcut, msg: Message) -> Self {
@@ -45,6 +54,10 @@ impl KeyboardMapping {
 
     pub fn lookup_only_combined(&self, input: &mut InputState) -> Option<Message> {
         let key = key_pressed(input)?;
+        if self.left_to_text.contains(&key) {
+            return None;
+        }
+
         let list = self.map.get(&key)?;
 
         for (modifiers, value) in list {

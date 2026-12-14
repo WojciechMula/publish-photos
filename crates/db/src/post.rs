@@ -5,7 +5,6 @@ use crate::PostId;
 use crate::SearchParts;
 use crate::SpeciesId;
 use crate::TagList;
-use crate::edit_details::EditDetails;
 use chrono::Local;
 use serde::Deserialize;
 use serde::Serialize;
@@ -34,9 +33,6 @@ pub struct Post {
     pub id: PostId,
 
     #[serde(skip)]
-    pub undo: Vec<EditDetails>,
-
-    #[serde(skip)]
     pub tags_string: String,
 
     #[serde(skip)]
@@ -44,10 +40,6 @@ pub struct Post {
 }
 
 impl Post {
-    pub fn is_dirty(&self) -> bool {
-        !self.undo.is_empty()
-    }
-
     pub fn refresh(&mut self) {
         self.tags_string = self.tags.as_str();
 
