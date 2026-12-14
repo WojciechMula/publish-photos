@@ -25,6 +25,7 @@ use egui::Key;
 use egui::Layout;
 use egui::Panel;
 use egui::ScrollArea;
+use egui::TextEdit;
 use egui::Ui;
 use std::collections::BTreeSet;
 use std::collections::VecDeque;
@@ -40,6 +41,8 @@ pub struct ModalEdit {
     original: Option<Species>,
     new: Species,
     can_save: Result<bool, String>,
+    /// Latin name and rank of a species assigned to posts cannot be changed.
+    id_locked: bool,
     categories: BTreeSet<String>,
 
     pub queue: MessageQueue,
@@ -101,6 +104,7 @@ impl ModalEdit {
     pub fn new() -> Self {
         Self {
             can_save: Ok(false),
+            id_locked: false,
             original: None,
             new: Species::default(),
             queue: MessageQueue::new(),
@@ -124,6 +128,7 @@ impl ModalEdit {
 
             Self {
                 can_save: Ok(false),
+                id_locked: db.is_species_used(&id),
                 original: Some(original),
                 new,
                 queue: MessageQueue::new(),
@@ -148,6 +153,7 @@ impl ModalEdit {
         tab_queue: &mut TabMessageQueue,
     ) {
         self.update_categories(db);
+        self.update_id_locked(db);
 
         while let Some(msg) = self.queue.pop_front() {
             self.handle_message(style, db, msg, tab_queue);
@@ -277,7 +283,26 @@ impl ModalEdit {
         }
     }
 
+    fn update_id_locked(&mut self, db: &Database) {
+        self.id_locked = self
+            .original
+            .as_ref()
+            .is_some_and(|species| db.is_species_used(&species.id()));
+    }
+
     fn validate(&mut self, db: &Database) {
+        // Posts can get the species assigned while the window is open.
+        self.update_id_locked(db);
+        if self.id_locked
+            && self
+                .original
+                .as_ref()
+                .is_some_and(|species| species.id() != self.new.id())
+        {
+            self.can_save = Err("species is assigned to posts".to_string());
+            return;
+        }
+
         if self.new.latin.is_empty() {
             self.can_save = Err("name cannot be empty".to_string());
             return;
@@ -375,24 +400,39 @@ impl ModalEdit {
             .show(ui, |ui| {
                 ui.label("Latin");
                 ui.horizontal(|ui| {
-                    if let Some(val) = edit(ui, (&self.new.latin).into()) {
+                    let locked_hint = "Cannot be changed: the species is assigned to posts";
+                    if self.id_locked {
+                        // A `&str` buffer is read-only, but still can be selected and copied.
+                        let mut latin = self.new.latin.as_str();
+                        let color = ui.visuals().weak_text_color();
+                        ui.add(TextEdit::singleline(&mut latin).text_color(color))
+                            .on_hover_text(locked_hint);
+                    } else if let Some(val) = edit(ui, (&self.new.latin).into()) {
                         queue.push_back(Message::ChangeLatin(val.into()));
                     }
 
-                    let mut tr = self.new.taxonomic_rank;
-                    ComboBox::from_id_salt(fmt!("{ID_PREFIX}-tr"))
-                        .selected_text(taxonomic_rank_label(tr))
-                        .show_ui(ui, |ui| {
-                            for val in TaxonomicRank::ALL.iter().rev() {
-                                ui.horizontal(|ui| {
-                                    ui.selectable_value(&mut tr, *val, taxonomic_rank_label(*val));
-                                });
-                            }
-                        });
+                    ui.add_enabled_ui(!self.id_locked, |ui| {
+                        let mut tr = self.new.taxonomic_rank;
+                        ComboBox::from_id_salt(fmt!("{ID_PREFIX}-tr"))
+                            .selected_text(taxonomic_rank_label(tr))
+                            .show_ui(ui, |ui| {
+                                for val in TaxonomicRank::ALL.iter().rev() {
+                                    ui.horizontal(|ui| {
+                                        ui.selectable_value(
+                                            &mut tr,
+                                            *val,
+                                            taxonomic_rank_label(*val),
+                                        );
+                                    });
+                                }
+                            });
 
-                    if tr != self.new.taxonomic_rank {
-                        queue.push_back(Message::ChangeTaxonomicRank(tr));
-                    }
+                        if tr != self.new.taxonomic_rank {
+                            queue.push_back(Message::ChangeTaxonomicRank(tr));
+                        }
+                    })
+                    .response
+                    .on_disabled_hover_text(locked_hint);
 
                     if let Err(msg) = &self.can_save {
                         let color = ui.visuals().error_fg_color;
@@ -664,5 +704,35 @@ mod test {
         // became a duplicate after it was opened
         assert!(!save(&mut duplicate, &mut db));
         assert_eq!(db.species.len(), 1);
+    }
+
+    #[test]
+    fn does_not_rename_species_assigned_to_post() {
+        let mut db = Database::default();
+        assert!(save(
+            &mut ModalEdit::new_with_hint("Apis".to_owned(), &db),
+            &mut db
+        ));
+        db.refresh_caches();
+        let id = db.species[0].id();
+
+        // opened before the species got assigned
+        let mut modal = ModalEdit::edit(id.clone(), &db);
+        assert!(!modal.id_locked);
+        modal.new.latin = "Bombus".to_owned().into();
+
+        db.posts.push(db::Post {
+            species_id: Some(id.clone()),
+            ..db::Post::default()
+        });
+
+        assert!(!save(&mut modal, &mut db));
+        assert!(modal.id_locked);
+        assert_eq!(db.species[0].id(), id);
+
+        // other fields can still be changed
+        let mut modal = ModalEdit::edit(id, &db);
+        modal.new.category = Some("bees".to_owned());
+        assert!(save(&mut modal, &mut db));
     }
 }

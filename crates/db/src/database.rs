@@ -128,6 +128,12 @@ impl Database {
         Ok(())
     }
 
+    pub fn is_species_used(&self, id: &SpeciesId) -> bool {
+        self.posts
+            .iter()
+            .any(|post| post.species_id.as_ref() == Some(id))
+    }
+
     pub fn add_species(&mut self, data: &Species) {
         let index = SpeciesIndex(self.species.len());
 
