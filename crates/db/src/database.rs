@@ -58,7 +58,6 @@ pub struct Database {
 }
 
 struct CacheVersion {
-    picture_views: u64,
     species_examples: u64,
     tags_views_posts: u64,
     tags_views_tag_translations: u64,
@@ -69,7 +68,6 @@ struct CacheVersion {
 impl Default for CacheVersion {
     fn default() -> Self {
         Self {
-            picture_views: u64::MAX,
             species_examples: u64::MAX,
             tags_views_posts: u64::MAX,
             tags_views_tag_translations: u64::MAX,
@@ -265,13 +263,9 @@ impl Database {
         }
     }
 
-    pub fn refresh_picture_views(&mut self) {
-        if self.cache_versions.picture_views == self.current_version.posts {
-            return;
-        }
-
-        self.cache_versions.picture_views = self.current_version.posts;
-
+    // Views depend only on the set of posts and their dates, which do not change
+    // once the records are loaded.
+    fn refresh_picture_views(&mut self) {
         let mut builder = PictureViewsBuilder::default();
 
         for post in self.posts.iter() {
@@ -319,7 +313,6 @@ impl Database {
     }
 
     pub fn refresh_caches(&mut self) {
-        self.refresh_picture_views();
         self.refresh_tags_views();
         self.refresh_species_lookup();
         self.refresh_species_examples();
@@ -391,6 +384,7 @@ impl Database {
             entry.refresh();
         }
 
+        self.refresh_picture_views();
         self.refresh_species_examples();
     }
 }
