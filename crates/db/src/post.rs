@@ -52,6 +52,10 @@ impl Post {
         for label in self.labels.iter() {
             self.search_parts.add(label);
         }
+        if let Some(stem) = self.file.rel_path.file_stem() {
+            let stem = stem.to_string_lossy();
+            self.search_parts.add(&stem);
+        }
     }
 
     pub fn is_unpublished(&self) -> bool {
