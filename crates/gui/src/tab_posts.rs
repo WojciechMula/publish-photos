@@ -267,6 +267,7 @@ pub enum Message {
     EnterFullScreen,
     ExitFullScreen,
     FullScreenToogleShowFilename,
+    FullScreenToogleShowLabels,
 }
 
 impl Message {
@@ -342,6 +343,7 @@ impl Message {
             Self::EnterFullScreen => "enter fullscreen mode",
             Self::ExitFullScreen => "exit fullscreen mode",
             Self::FullScreenToogleShowFilename => "show/hide path",
+            Self::FullScreenToogleShowLabels => "show/hide labels",
         }
     }
 }
@@ -929,6 +931,11 @@ impl TabPosts {
                     }
                 }
             }
+            Message::FullScreenToogleShowLabels => {
+                if self.fullscreen.enabled {
+                    self.fullscreen.show_labels = !self.fullscreen.show_labels;
+                }
+            }
             Message::FullScreenToogleShowFilename => {
                 if self.fullscreen.enabled {
                     self.fullscreen.show_filename = !self.fullscreen.show_filename;
@@ -997,6 +1004,7 @@ impl TabPosts {
         }
 
         self.main_keyboard_mapping = Self::create_main_mapping();
+        self.fullscreen_keyboard_mapping = Self::create_fullscreen_mapping();
         self.labels.clear();
         self.enabled_labels_count = 0;
 
@@ -1004,6 +1012,11 @@ impl TabPosts {
             if let Some(shortcut) = entry.shortcut.as_ref() {
                 if entry.enabled {
                     self.main_keyboard_mapping.add(
+                        shortcut.logical_key,
+                        shortcut.modifiers,
+                        Message::ToggleLabelCurrent(entry.label.clone()).into(),
+                    );
+                    self.fullscreen_keyboard_mapping.add(
                         shortcut.logical_key,
                         shortcut.modifiers,
                         Message::ToggleLabelCurrent(entry.label.clone()).into(),
@@ -1096,6 +1109,7 @@ impl TabPosts {
             .key(Key::Home, msg(Message::SelectFirst))
             .key(Key::End, msg(Message::SelectLast))
             .key(Key::O, msg(Message::FullScreenToogleShowFilename))
+            .key(Key::L, msg(Message::FullScreenToogleShowLabels))
     }
 
     pub fn modal_opened(&self) -> bool {
@@ -1224,6 +1238,25 @@ impl TabPosts {
                         OverlayLocation::TopLeft,
                         style.image.overlay.margin,
                         |ui| ui.add(filled_label(&label, fg, bg, padding, rounding)),
+                    );
+                }
+
+                if self.fullscreen.show_labels && self.enabled_labels_count > 0 {
+                    add_overlay(
+                        ui,
+                        &resp,
+                        OverlayLocation::BottomLeft,
+                        style.image.overlay.margin,
+                        |ui| {
+                            egui::Frame::new()
+                                .fill(Color32::from_black_alpha(160))
+                                .corner_radius(3.0)
+                                .inner_margin(4.0)
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| self.label_toggles(ui, post, queue, true))
+                                })
+                                .response
+                        },
                     );
                 }
             });
@@ -1474,32 +1507,7 @@ impl TabPosts {
         if self.enabled_labels_count > 0 {
             ui.separator();
 
-            let mut display_labels = |ui: &mut Ui| {
-                for entry in self.labels.values().filter(|entry| entry.enabled) {
-                    ui.horizontal(|ui| {
-                        let mut checked = post.labels.contains(&entry.label);
-                        let f1 = ui.checkbox(&mut checked, "").changed();
-
-                        let background = if checked {
-                            entry.text_color
-                        } else {
-                            entry.text_color.gamma_multiply(0.5)
-                        };
-                        let f2 = ui
-                            .add(clickable_label_button(
-                                &entry.label,
-                                entry.color,
-                                background,
-                            ))
-                            .clicked();
-
-                        if f1 || f2 {
-                            let action = EditDetails::ToggleLabel(post.id, entry.label.clone());
-                            queue.push_back(action.into());
-                        }
-                    });
-                }
-            };
+            let mut display_labels = |ui: &mut Ui| self.label_toggles(ui, post, queue, false);
 
             const INLINE_LABELS_COUNT: usize = 10;
             if self.enabled_labels_count < INLINE_LABELS_COUNT {
@@ -1507,6 +1515,39 @@ impl TabPosts {
                 display_labels(ui);
             } else {
                 ui.menu_button("Label...", |ui| display_labels(ui));
+            }
+        }
+    }
+
+    fn label_toggles(&self, ui: &mut Ui, post: &Post, queue: &mut MessageQueue, row: bool) {
+        for entry in self.labels.values().filter(|entry| entry.enabled) {
+            let mut show = |ui: &mut Ui| {
+                let mut checked = post.labels.contains(&entry.label);
+                let f1 = ui.checkbox(&mut checked, "").changed();
+
+                let background = if checked {
+                    entry.text_color
+                } else {
+                    entry.text_color.gamma_multiply(0.5)
+                };
+                let f2 = ui
+                    .add(clickable_label_button(
+                        &entry.label,
+                        entry.color,
+                        background,
+                    ))
+                    .clicked();
+
+                if f1 || f2 {
+                    let action = EditDetails::ToggleLabel(post.id, entry.label.clone());
+                    queue.push_back(action.into());
+                }
+            };
+
+            if row {
+                show(ui);
+            } else {
+                ui.horizontal(show);
             }
         }
     }
@@ -1943,6 +1984,8 @@ fn format_selector(selector: &Selector, count: usize) -> String {
 struct FullScreenView {
     enabled: bool,
     show_filename: bool,
+    #[serde(default)]
+    show_labels: bool,
     selected: FullScreenSelectedState,
 }
 
@@ -1951,6 +1994,7 @@ impl FullScreenView {
         Self {
             enabled: false,
             show_filename: true,
+            show_labels: false,
             selected: FullScreenSelectedState::None,
         }
     }
