@@ -10,6 +10,7 @@ pub struct LabelEntry {
     pub color: Color32,
     pub text_color: Color32,
     pub enabled: bool,
+    pub show_on_image: bool,
 }
 
 pub fn from_db(db: &Database) -> BTreeMap<String, LabelEntry> {
@@ -39,6 +40,7 @@ impl LabelEntry {
             color: Color32::BLACK,
             text_color: Color32::WHITE,
             enabled: true,
+            show_on_image: false,
         }
     }
 }
@@ -53,6 +55,7 @@ impl From<&LabelConfig> for LabelEntry {
             color: color_by_name(&v.color).unwrap_or(crate::colors::BLACK),
             text_color: color_by_name(&v.text_color).unwrap_or(crate::colors::WHITE),
             enabled: v.enabled,
+            show_on_image: v.show_on_image,
         }
     }
 }
@@ -74,6 +77,7 @@ impl From<&LabelEntry> for LabelConfig {
             color: color_name(v.color).unwrap_or("").to_owned(),
             text_color: color_name(v.text_color).unwrap_or("").to_owned(),
             enabled: v.enabled,
+            show_on_image: v.show_on_image,
         }
     }
 }

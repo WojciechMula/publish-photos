@@ -8,4 +8,6 @@ pub struct LabelConfig {
     pub color: String,
     pub text_color: String,
     pub enabled: bool,
+    #[serde(default)]
+    pub show_on_image: bool,
 }

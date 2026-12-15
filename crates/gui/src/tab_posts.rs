@@ -73,6 +73,7 @@ use egui::ScrollArea;
 use egui::Sense;
 use egui::TextEdit;
 use egui::Ui;
+use egui::UiBuilder;
 use egui::Vec2;
 use serde::Deserialize;
 use serde::Serialize;
@@ -1510,7 +1511,14 @@ impl TabPosts {
         }
     }
 
-    fn draw_image(&self, ui: &mut Ui, image_cache: &mut ImageCache, style: &Style, post: &Post) {
+    fn draw_image(
+        &self,
+        ui: &mut Ui,
+        image_cache: &mut ImageCache,
+        style: &Style,
+        post: &Post,
+        show_labels: bool,
+    ) {
         let resp = add_image(
             ui,
             &post.file,
@@ -1528,6 +1536,24 @@ impl TabPosts {
                 |ui| ui.add(checkmark(true, style.copied_mark)),
             );
         }
+
+        if show_labels {
+            let entries: Vec<&LabelEntry> = post
+                .labels
+                .iter()
+                .filter_map(|label| self.labels.get(label))
+                .filter(|entry| entry.show_on_image)
+                .collect();
+
+            if !entries.is_empty() {
+                let rect = resp.rect.shrink2(style.image.overlay.margin);
+                let layout = Layout::bottom_up(Align::Max);
+                let mut overlay = ui.new_child(UiBuilder::new().max_rect(rect).layout(layout));
+                for entry in entries {
+                    overlay.add(label_button(&entry.label, entry.color, entry.text_color));
+                }
+            }
+        }
     }
 
     fn draw_post_inner(
@@ -1541,7 +1567,7 @@ impl TabPosts {
         clipboard: &Clipboard,
     ) {
         ui.horizontal(|ui| {
-            self.draw_image(ui, image_cache, style, post);
+            self.draw_image(ui, image_cache, style, post, false);
 
             ui.vertical(|ui| {
                 ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
@@ -1805,7 +1831,7 @@ impl TabPosts {
                 let fill = self.fill(post, style);
 
                 let resp = tight_frame(ui, fill, |ui| {
-                    self.draw_image(ui, image_cache, style, post);
+                    self.draw_image(ui, image_cache, style, post, true);
                 });
 
                 if self.scroll_to_selected && self.selected == Some(post.id) {

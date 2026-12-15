@@ -103,13 +103,14 @@ impl TabLabels {
             None,
             Remove(String),
             Enabled(String, bool),
+            ShowOnImage(String, bool),
         }
 
         let mut action = Action::None;
         let mut any_visible = false;
 
         Grid::new((ID_PREFIX, "grid"))
-            .num_columns(8)
+            .num_columns(9)
             .striped(true)
             .show(ui, |ui| {
                 for (id, entry) in self.cache.iter_mut() {
@@ -176,6 +177,12 @@ impl TabLabels {
                         action = Action::Enabled(id.clone(), flag);
                     }
 
+                    // column #8
+                    let mut flag = entry.show_on_image;
+                    if ui.checkbox(&mut flag, "show on image").changed() {
+                        action = Action::ShowOnImage(id.clone(), flag);
+                    }
+
                     ui.end_row();
                 }
             });
@@ -189,6 +196,12 @@ impl TabLabels {
             Action::Remove(id) => {
                 self.cache.remove(&id);
                 self.needs_sync = true;
+            }
+            Action::ShowOnImage(id, flag) => {
+                if let Some(entry) = self.cache.get_mut(&id) {
+                    entry.show_on_image = flag;
+                    self.needs_sync = true;
+                }
             }
             Action::Enabled(id, flag) => {
                 if let Some(entry) = self.cache.get_mut(&id) {
