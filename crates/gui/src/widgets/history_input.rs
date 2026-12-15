@@ -100,12 +100,20 @@ impl HistoryInput {
             action = Some(HistoryInputAction::Changed(tmp));
         }
 
-        let open = r.has_focus() && !self.filtered.is_empty();
+        // Pressing the mouse button on a popup item takes the focus away from the
+        // text edit; keep the popup alive while the pointer is over it, otherwise
+        // it is closed before the click is detected.
+        let pointer = ui.ctx().input(|i| i.pointer.hover_pos());
+        let popup_rect = ui.ctx().memory(|mem| mem.area_rect(self.popup_id));
+        let over_popup = is_open
+            && matches!((popup_rect, pointer), (Some(rect), Some(pos)) if rect.contains(pos));
+
+        let open = (r.has_focus() || over_popup) && !self.filtered.is_empty();
         if open {
             egui::Popup::open_id(ui.ctx(), self.popup_id);
         }
 
-        if r.lost_focus() {
+        if r.lost_focus() && !over_popup {
             action = Some(HistoryInputAction::Commit);
         }
 
