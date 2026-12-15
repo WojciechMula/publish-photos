@@ -62,6 +62,10 @@ pub struct Database {
     #[serde(skip)]
     pub current_version: Version,
 
+    /// Set by changes that are not tracked by versions or saved post states.
+    #[serde(skip)]
+    dirty: bool,
+
     #[serde(skip)]
     cache_versions: CacheVersion,
 }
@@ -194,7 +198,15 @@ impl Database {
         id
     }
 
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
+
     pub fn is_dirty(&self) -> bool {
+        if self.dirty {
+            return true;
+        }
+
         const fn mktuple(v: &Version) -> (u64, u64, u64, u64) {
             (v.species, v.tag_groups, v.tag_translations, v.labels)
         }
@@ -218,6 +230,7 @@ impl Database {
     }
 
     pub fn mark_saved(&mut self) {
+        self.dirty = false;
         self.saved_posts.clear();
         self.saved_version = self.current_version.clone();
     }

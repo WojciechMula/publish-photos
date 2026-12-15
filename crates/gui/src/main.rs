@@ -36,17 +36,13 @@ fn main() -> Result<(), Box<dyn std::error::Error + 'static>> {
 
         db.refresh_all_records();
         db.current_version.posts += 1;
+        db.mark_dirty();
 
         db
     };
 
     if opts.update_db {
-        let new = photos::sync_db::perform(rootdir, &mut db)?;
-        db.refresh_all_records();
-        db.force_refresh_caches();
-        if new > 0 {
-            db.current_version.posts += 1;
-        }
+        photos::sync_db::refresh(&mut db)?;
     }
 
     let native_options = eframe::NativeOptions {

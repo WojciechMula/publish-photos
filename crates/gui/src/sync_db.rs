@@ -16,47 +16,65 @@ pub fn perform(
     let all_files = collect_paths(rootdir)?;
     let mut managed_files = collect_managed_paths(db);
 
-    let mut count = 0;
+    // Build all posts first, so a failure does not leave the database half updated.
+    let mut new_posts = Vec::new();
     for path in all_files {
         if !managed_files.remove(&path) {
             info!("importing {}", path.display());
-            let post = mk_post(&path);
-            db.posts.push(post);
-            count += 1;
+            new_posts.push(mk_post(&path)?);
         }
+    }
+
+    let count = new_posts.len();
+    for post in new_posts {
+        db.posts.push(post);
     }
 
     Ok(count)
 }
 
-fn date_from_path(path: &Path) -> Date {
+/// Imports new photos into an already loaded database and refreshes all derived data.
+pub fn refresh(db: &mut Database) -> Result<usize, Box<dyn std::error::Error + 'static>> {
+    let rootdir = db.rootdir.clone();
+    let count = perform(&rootdir, db)?;
+    if count > 0 {
+        db.refresh_all_records();
+        db.force_refresh_caches();
+        db.current_version.posts += 1;
+        db.mark_dirty();
+    }
+
+    Ok(count)
+}
+
+fn date_from_path(path: &Path) -> Result<Date, Box<dyn std::error::Error + 'static>> {
     for part in path.iter() {
         let Some(part) = part.to_str() else {
             continue;
         };
 
         if let Ok(date) = part.parse::<Date>() {
-            return date;
+            return Ok(date);
         }
     }
 
-    panic!(
+    db::err!(
         "{} does not contain date in form YYYY-MM-DD",
         path.display()
-    );
+    )
 }
 
-fn mk_post(path: &Path) -> Post {
+fn mk_post(path: &Path) -> Result<Post, Box<dyn std::error::Error + 'static>> {
     let md = FileMetadata {
         rel_path: path.to_path_buf(),
         ..Default::default()
     };
 
-    Post {
+    Ok(Post {
         file: md,
-        date: date_from_path(path),
+        date: date_from_path(path)?,
         ..Default::default()
-    }
+    })
 }
 
 fn collect_managed_paths(db: &Database) -> BTreeSet<PathBuf> {

@@ -37,6 +37,7 @@ use serde::Deserialize;
 use serde::Serialize;
 use std::collections::VecDeque;
 
+use crate::icons::ICON_ARROW_DOWNWARD;
 use crate::icons::ICON_HELP;
 use crate::icons::ICON_SETTINGS;
 use crate::icons::ICON_WARNING;
@@ -78,6 +79,7 @@ pub enum Message {
     Copy(ClipboardValue),
     CloseModal,
     SaveDatabase,
+    RefreshDatabase,
     SetStyle(Style),
     Confirm(Confirm),
     ConfirmResult(Option<Box<Message>>),
@@ -106,6 +108,7 @@ impl Message {
             Self::Copy(..) => unreachable!(),
             Self::CloseModal => unreachable!(),
             Self::SaveDatabase => "save database",
+            Self::RefreshDatabase => "refresh database",
             Self::SetStyle(_) => unreachable!(),
             Self::Confirm(_) => unreachable!(),
             Self::SoftClose => unreachable!(),
@@ -136,6 +139,7 @@ impl Clone for Message {
             Self::Copy(val) => Self::Copy(val.clone()),
             Self::CloseModal => Self::CloseModal,
             Self::SaveDatabase => Self::SaveDatabase,
+            Self::RefreshDatabase => Self::RefreshDatabase,
             Self::SetStyle(val) => Self::SetStyle(val.clone()),
             Self::Confirm(val) => Self::Confirm(val.clone()),
             Self::SoftClose => Self::SoftClose,
@@ -294,6 +298,18 @@ impl Application {
                     );
                     self.queue.push_back(Message::Confirm(confirm));
                 }
+            }
+            Message::RefreshDatabase => {
+                let text = match crate::sync_db::refresh(&mut self.db) {
+                    Ok(0) => "No new photos found".to_owned(),
+                    Ok(count) => format!("Imported {count} new photo(s)"),
+                    Err(err) => format!("Cannot refresh database: {err}"),
+                };
+                let confirm = Confirm::new(
+                    text,
+                    vec![ConfirmOption::new("Close").with_key(Key::Escape)],
+                );
+                self.queue.push_back(Message::Confirm(confirm));
             }
             Message::SoftClose => {
                 if !self.modal_window.is_empty() {
@@ -484,6 +500,13 @@ impl eframe::App for Application {
                 });
 
                 col2.with_layout(Layout::right_to_left(Align::TOP), |ui| {
+                    // right-to-left layout: the arrow ends up to the right of "Save database"
+                    ui.menu_button(ICON_ARROW_DOWNWARD, |ui| {
+                        if ui.button("Refresh database").clicked() {
+                            self.queue.push_back(Message::RefreshDatabase);
+                        }
+                    });
+
                     if self.db.is_dirty() {
                         let button =
                             Button::new("Save database").fill(self.style.button.save_database);
