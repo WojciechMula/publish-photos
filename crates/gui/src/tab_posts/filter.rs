@@ -104,10 +104,7 @@ impl Filter {
             }
         }
 
-        let selected_text = format_selector(
-            &self.filter.current,
-            self.counters.get(self.filter.current, db, &self.filter),
-        );
+        let selected_text = format_selector(&self.filter.current, 0);
 
         ComboBox::from_id_salt("tab-images-filter-combo-box")
             .selected_text(selected_text)

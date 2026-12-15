@@ -1968,11 +1968,13 @@ impl TabPosts {
 }
 
 fn format_selector(selector: &Selector, count: usize) -> String {
+    let noun = if count != 1 { "images" } else { "image" };
+
     match selector {
-        Selector::ByYear(year) => format!("{year} ({count} images)"),
-        Selector::ByMonth(year, month) => format!("{month} {year} ({count} images)"),
+        Selector::ByYear(year) => format!("{year} ({count} {noun})"),
+        Selector::ByMonth(year, month) => format!("{month} {year} ({count} {noun})"),
         Selector::ByDate(date) => format!(
-            "{}-{:02}-{:02} ({count} images)",
+            "{}-{:02}-{:02} ({count} {noun})",
             date.year,
             date.month.as_u8(),
             date.day.as_u8()
