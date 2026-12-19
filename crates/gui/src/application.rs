@@ -8,6 +8,8 @@ use crate::keyboard::KeyboardMapping;
 use crate::modal::ModalWindowTrait;
 use crate::modal_keyboard::ModalKeyboard;
 use crate::modal_settings::ModalSettings;
+use crate::panel_commit::Action as CommitAction;
+use crate::panel_commit::PanelCommit;
 use crate::style::Style;
 use crate::tab_labels::TabLabels;
 use crate::tab_posts::Message as TabPostsMessage;
@@ -52,6 +54,9 @@ pub struct Application {
     tag_groups: TabTagGroups,
     labels: TabLabels,
 
+    under_git: bool,
+    commit_panel: Option<PanelCommit>,
+
     modal_window: Vec<Box<dyn ModalWindowTrait>>,
     can_close: bool,
     style: Style,
@@ -80,6 +85,10 @@ pub enum Message {
     CloseModal,
     SaveDatabase,
     RefreshDatabase,
+    OpenCommit,
+    CloseCommit,
+    SaveCommitDatabase,
+    Commit(String),
     SetStyle(Style),
     Confirm(Confirm),
     ConfirmResult(Option<Box<Message>>),
@@ -109,6 +118,10 @@ impl Message {
             Self::CloseModal => unreachable!(),
             Self::SaveDatabase => "save database",
             Self::RefreshDatabase => "refresh database",
+            Self::OpenCommit => "commit database",
+            Self::CloseCommit => unreachable!(),
+            Self::SaveCommitDatabase => unreachable!(),
+            Self::Commit(_) => unreachable!(),
             Self::SetStyle(_) => unreachable!(),
             Self::Confirm(_) => unreachable!(),
             Self::SoftClose => unreachable!(),
@@ -140,6 +153,10 @@ impl Clone for Message {
             Self::CloseModal => Self::CloseModal,
             Self::SaveDatabase => Self::SaveDatabase,
             Self::RefreshDatabase => Self::RefreshDatabase,
+            Self::OpenCommit => Self::OpenCommit,
+            Self::CloseCommit => Self::CloseCommit,
+            Self::SaveCommitDatabase => Self::SaveCommitDatabase,
+            Self::Commit(val) => Self::Commit(val.clone()),
             Self::SetStyle(val) => Self::SetStyle(val.clone()),
             Self::Confirm(val) => Self::Confirm(val.clone()),
             Self::SoftClose => Self::SoftClose,
@@ -190,7 +207,8 @@ impl Application {
         let mut queue = MessageQueue::new();
         queue.push_back(Message::MaximizeWindow);
 
-        let keyboard_mapping = Self::create_mapping();
+        let under_git = crate::git::is_under_git(&db.rootpath);
+        let keyboard_mapping = Self::create_mapping(under_git);
 
         let posts = TabPosts::new();
         let mut labels = TabLabels::new();
@@ -201,6 +219,8 @@ impl Application {
 
         Self {
             db,
+            under_git,
+            commit_panel: None,
             active_tab: Tab::Posts,
             modal_window: Vec::new(),
             species: TabSpecies::default(),
@@ -218,15 +238,21 @@ impl Application {
         }
     }
 
-    fn create_mapping() -> KeyboardMapping {
-        KeyboardMapping::default()
+    fn create_mapping(under_git: bool) -> KeyboardMapping {
+        let mapping = KeyboardMapping::default()
             .key(Key::F1, Message::OpenHelp)
             .key(Key::F2, Message::SelectTabPosts)
             .key(Key::F3, Message::SelectTabSpecies)
             .key(Key::F4, Message::SelectTabTagTranslations)
             .key(Key::F5, Message::SelectTabTagGroup)
             .key(Key::F6, Message::SelectTabLabels)
-            .ctrl(Key::S, Message::SaveDatabase)
+            .ctrl(Key::S, Message::SaveDatabase);
+
+        if under_git {
+            mapping.ctrl(Key::M, Message::OpenCommit)
+        } else {
+            mapping
+        }
     }
 
     fn keyboard(&mut self, ctx: &Context) {
@@ -238,7 +264,17 @@ impl Application {
             return;
         }
 
-        // 2. active tab/modal inside the tab
+        // 2. active tab/modal inside the tab (hidden while the commit panel is shown)
+        if self.commit_panel.is_some() {
+            // Global shortcuts are disabled here; only Escape closes the panel.
+            if !ctx.egui_wants_keyboard_input()
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
+            {
+                self.queue.push_back(Message::CloseCommit);
+            }
+            return;
+        }
+
         let keyboard_mapping = match self.active_tab {
             Tab::Posts => self.posts.get_keyboard_mapping(),
             Tab::Species => self.species.get_keyboard_mapping(),
@@ -290,13 +326,39 @@ impl Application {
                 self.queue.push_back(Message::OpenModal(window));
             }
             Message::SaveDatabase => {
-                let path = self.db.rootpath.to_path_buf();
-                if let Err(err) = self.db.save(&path) {
-                    let confirm = Confirm::new(
-                        format!("Cannot save {}: {}", path.display(), err),
-                        vec![ConfirmOption::new("Close").with_key(Key::Escape)],
-                    );
-                    self.queue.push_back(Message::Confirm(confirm));
+                let _ = self.save_database();
+            }
+            Message::OpenCommit => {
+                if self.under_git {
+                    self.commit_panel = Some(PanelCommit::new(self.db.rootpath.clone()));
+                }
+            }
+            Message::SaveCommitDatabase => {
+                if self.save_database() {
+                    if let Some(panel) = &mut self.commit_panel {
+                        panel.reload();
+                    }
+                }
+            }
+            Message::CloseCommit => {
+                self.commit_panel = None;
+            }
+            Message::Commit(text) => {
+                if !self.save_database() {
+                    return;
+                }
+                let path = self.db.rootpath.clone();
+                match crate::git::commit(&path, &text) {
+                    Ok(()) => {
+                        self.commit_panel = None;
+                    }
+                    Err(err) => {
+                        let confirm = Confirm::new(
+                            format!("Cannot commit: {err}"),
+                            vec![ConfirmOption::new("Close").with_key(Key::Escape)],
+                        );
+                        self.queue.push_back(Message::Confirm(confirm));
+                    }
                 }
             }
             Message::RefreshDatabase => {
@@ -313,6 +375,11 @@ impl Application {
             }
             Message::SoftClose => {
                 if !self.modal_window.is_empty() {
+                    return;
+                }
+
+                if self.commit_panel.is_some() {
+                    self.commit_panel = None;
                     return;
                 }
 
@@ -419,6 +486,20 @@ impl Application {
         }
     }
 
+    /// Saves the database; reports an error to the user and returns false on failure.
+    fn save_database(&mut self) -> bool {
+        let path = self.db.rootpath.to_path_buf();
+        if let Err(err) = self.db.save(&path) {
+            let confirm = Confirm::new(
+                format!("Cannot save {}: {}", path.display(), err),
+                vec![ConfirmOption::new("Close").with_key(Key::Escape)],
+            );
+            self.queue.push_back(Message::Confirm(confirm));
+            return false;
+        }
+        true
+    }
+
     fn load(&mut self, storage: &dyn eframe::Storage) {
         self.active_tab =
             eframe::get_value(storage, "main-active-tab").unwrap_or(self.active_tab.clone());
@@ -485,53 +566,86 @@ impl eframe::App for Application {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        Panel::top("main-window-controls").show(ui, |ui| {
-            ui.columns_const::<2, ()>(|[col1, col2]| {
-                col1.horizontal(|ui| {
-                    for tab in [
-                        Tab::Posts,
-                        Tab::Species,
-                        Tab::TagTranslations,
-                        Tab::TagGroups,
-                        Tab::Labels,
-                    ] {
-                        ui.selectable_value(&mut self.active_tab, tab.clone(), tab.name());
-                    }
-                });
-
-                col2.with_layout(Layout::right_to_left(Align::TOP), |ui| {
-                    // right-to-left layout: the arrow ends up to the right of "Save database"
-                    ui.menu_button(ICON_ARROW_DOWNWARD, |ui| {
-                        if ui.button("Refresh database").clicked() {
-                            self.queue.push_back(Message::RefreshDatabase);
+        if self.commit_panel.is_none() {
+            Panel::top("main-window-controls").show(ui, |ui| {
+                ui.columns_const::<2, ()>(|[col1, col2]| {
+                    col1.horizontal(|ui| {
+                        for tab in [
+                            Tab::Posts,
+                            Tab::Species,
+                            Tab::TagTranslations,
+                            Tab::TagGroups,
+                            Tab::Labels,
+                        ] {
+                            ui.selectable_value(&mut self.active_tab, tab.clone(), tab.name());
                         }
                     });
 
-                    if self.db.is_dirty() {
-                        let button =
-                            Button::new("Save database").fill(self.style.button.save_database);
+                    col2.with_layout(Layout::right_to_left(Align::TOP), |ui| {
+                        // right-to-left layout: the arrow ends up to the right of "Save database"
+                        ui.menu_button(ICON_ARROW_DOWNWARD, |ui| {
+                            if ui.button("Refresh database").clicked() {
+                                self.queue.push_back(Message::RefreshDatabase);
+                                ui.close();
+                            }
+                            if self.under_git && ui.button("Commit").clicked() {
+                                self.queue.push_back(Message::OpenCommit);
+                                ui.close();
+                            }
+                        });
 
-                        if ui.add(button).clicked() {
-                            self.queue.push_back(Message::SaveDatabase);
+                        if self.db.is_dirty() {
+                            let button =
+                                Button::new("Save database").fill(self.style.button.save_database);
+
+                            if ui.add(button).clicked() {
+                                self.queue.push_back(Message::SaveDatabase);
+                            }
+                        } else {
+                            let button = Button::new("Save database").sense(Sense::empty());
+                            ui.add(button);
                         }
-                    } else {
-                        let button = Button::new("Save database").sense(Sense::empty());
-                        ui.add(button);
-                    }
 
-                    if ui.button(ICON_SETTINGS).clicked() {
-                        let window: Box<dyn ModalWindowTrait> =
-                            Box::new(ModalSettings::new(&self.style));
-                        self.queue.push_back(Message::OpenModal(window));
-                    }
+                        if ui.button(ICON_SETTINGS).clicked() {
+                            let window: Box<dyn ModalWindowTrait> =
+                                Box::new(ModalSettings::new(&self.style));
+                            self.queue.push_back(Message::OpenModal(window));
+                        }
 
-                    if ui.button(ICON_HELP).clicked() {
-                        self.queue.push_back(Message::OpenHelp);
-                    }
+                        if ui.button(ICON_HELP).clicked() {
+                            self.queue.push_back(Message::OpenHelp);
+                        }
+                    });
                 });
             });
-        });
+        }
 
+        if let Some(panel) = &mut self.commit_panel {
+            match panel.update(ui, &self.db) {
+                Some(CommitAction::Commit(text)) => self.queue.push_back(Message::Commit(text)),
+                Some(CommitAction::Save) => self.queue.push_back(Message::SaveCommitDatabase),
+                Some(CommitAction::Close) => self.queue.push_back(Message::CloseCommit),
+                None => {}
+            }
+        } else {
+            self.update_tab(ui);
+        }
+
+        self.update_modals(ui);
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, "main-active-tab", &self.active_tab);
+        eframe::set_value(storage, "main-style", &self.style);
+
+        self.posts.save(storage);
+        self.species.save(storage);
+        self.labels.save(storage);
+    }
+}
+
+impl Application {
+    fn update_tab(&mut self, ui: &mut egui::Ui) {
         match self.active_tab {
             Tab::Posts => self.posts.update(
                 ui,
@@ -548,7 +662,9 @@ impl eframe::App for Application {
             Tab::TagGroups => self.tag_groups.update(ui, &self.style, &mut self.db),
             Tab::Labels => self.labels.update(ui, &mut self.db, &mut self.queue),
         }
+    }
 
+    fn update_modals(&mut self, ui: &mut egui::Ui) {
         for (id, window) in self.modal_window.iter_mut().rev().enumerate() {
             let id = Id::unique(("modal-window", id));
             let mut modal = Modal::new(id);
@@ -566,15 +682,6 @@ impl eframe::App for Application {
                 );
             });
         }
-    }
-
-    fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        eframe::set_value(storage, "main-active-tab", &self.active_tab);
-        eframe::set_value(storage, "main-style", &self.style);
-
-        self.posts.save(storage);
-        self.species.save(storage);
-        self.labels.save(storage);
     }
 }
 
