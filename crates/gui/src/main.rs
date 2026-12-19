@@ -2,7 +2,6 @@ use clap::Parser;
 use db::err;
 use db::Database;
 use env_logger::Builder;
-use log::info;
 use log::LevelFilter;
 use photos::application::Application;
 use photos::cmdline::Options;
@@ -14,32 +13,10 @@ fn main() -> Result<(), Box<dyn std::error::Error + 'static>> {
 
     let opts = Options::parse();
     let path = absolute(&opts.path).unwrap_or_else(|_| opts.path.to_path_buf());
-    let rootdir = match path.parent() {
-        Some(path) => path,
-        None => return err!("'{}' doesn't have parent directory", path.display()),
-    };
-
-    let mut db = if path.is_file() {
-        Database::from_file(&path)?
-    } else {
-        info!(
-            "File {} not found, trying to create a fresh database",
-            path.display()
-        );
-        let mut db = Database::new(&path);
-        let count = photos::sync_db::perform(rootdir, &mut db)?;
-        if count == 0 {
-            return err!("No photos matching the program criteria was found");
-        }
-
-        info!("Imported {count} image(s)");
-
-        db.refresh_all_records();
-        db.current_version.posts += 1;
-        db.mark_dirty();
-
-        db
-    };
+    if !path.is_file() {
+        return err!("Database file '{}' not found", path.display());
+    }
+    let mut db = Database::from_file(&path)?;
 
     if opts.update_db {
         photos::sync_db::refresh(&mut db)?;
