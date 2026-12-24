@@ -231,12 +231,11 @@ pub fn render_text(post: &Post, db: &Database) -> String {
     }
 
     let only_species = f.is_empty();
-    if post.species_id.is_some() {
+    if let Some(species_id) = post.species.id() {
         if !only_species {
             f.newline();
         }
 
-        let species_id = post.species_id.as_ref().unwrap();
         let species = db.species_by_id(species_id).unwrap();
 
         let pl = format_pl_species(species);

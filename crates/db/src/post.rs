@@ -2,8 +2,8 @@ use crate::Date;
 use crate::LabelList;
 use crate::LocalDateTime;
 use crate::PostId;
+use crate::PostSpecies;
 use crate::SearchParts;
-use crate::SpeciesId;
 use crate::TagList;
 use chrono::Local;
 use serde::Deserialize;
@@ -20,8 +20,8 @@ pub struct Post {
     #[serde(default)]
     pub en: String,
     pub tags: TagList,
-    #[serde(rename = "species")]
-    pub species_id: Option<SpeciesId>,
+    #[serde(default, skip_serializing_if = "PostSpecies::is_unset")]
+    pub species: PostSpecies,
     #[serde(default)]
     pub is_example: bool,
     #[serde(default)]
@@ -74,7 +74,7 @@ pub(crate) struct PostState {
     pl: String,
     en: String,
     tags: TagList,
-    pub species_id: Option<SpeciesId>,
+    pub species: PostSpecies,
     is_example: bool,
     social_media: SocialMediaState,
     labels: Vec<String>,
@@ -91,7 +91,7 @@ impl PostState {
             pl: post.pl.clone(),
             en: post.en.clone(),
             tags: post.tags.clone(),
-            species_id: post.species_id.clone(),
+            species: post.species.clone(),
             is_example: post.is_example,
             social_media: post.social_media.clone(),
             labels,

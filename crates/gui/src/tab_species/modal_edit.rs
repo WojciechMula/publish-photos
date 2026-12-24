@@ -782,7 +782,7 @@ mod test {
         modal.new.latin = "Bombus".to_owned().into();
 
         db.posts.push(db::Post {
-            species_id: Some(id.clone()),
+            species: db::PostSpecies::Known(id.clone()),
             ..db::Post::default()
         });
 
@@ -850,7 +850,7 @@ mod test {
         db.refresh_caches();
         let id = db.species[0].id();
         db.posts.push(db::Post {
-            species_id: Some(id.clone()),
+            species: db::PostSpecies::Known(id.clone()),
             ..db::Post::default()
         });
 

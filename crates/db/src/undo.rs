@@ -1,4 +1,5 @@
 use crate::PostId;
+use crate::PostSpecies;
 use crate::SpeciesId;
 use crate::edit_details::EditDetails;
 
@@ -39,7 +40,7 @@ impl UndoStack {
 
     pub fn rename_species(&mut self, old: &SpeciesId, new: &SpeciesId) {
         for action in self.0.iter_mut().flat_map(|entry| &mut entry.reverse) {
-            if let EditDetails::SetSpecies(_, Some(id)) = action
+            if let EditDetails::SetSpecies(_, PostSpecies::Known(id)) = action
                 && id == old
             {
                 *id = new.clone();

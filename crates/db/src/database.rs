@@ -5,6 +5,7 @@ use crate::PictureViewsBuilder;
 use crate::Post;
 use crate::PostId;
 use crate::PostList;
+use crate::PostSpecies;
 use crate::PostState;
 use crate::Selector;
 use crate::Species;
@@ -138,9 +139,7 @@ impl Database {
     }
 
     pub fn is_species_used(&self, id: &SpeciesId) -> bool {
-        self.posts
-            .iter()
-            .any(|post| post.species_id.as_ref() == Some(id))
+        self.posts.iter().any(|post| post.species.id() == Some(id))
     }
 
     pub fn add_species(&mut self, data: &Species) {
@@ -163,19 +162,16 @@ impl Database {
         let new_id = data.id();
         if new_id != old_id {
             self.undo.rename_species(&old_id, &new_id);
+            let old = PostSpecies::Known(old_id);
+            let new = PostSpecies::Known(new_id);
             for state in self.saved_posts.values_mut() {
-                if state.species_id.as_ref() == Some(&old_id) {
-                    state.species_id = Some(new_id.clone());
+                if state.species == old {
+                    state.species = new.clone();
                 }
             }
             let mut changed = false;
-            let old_id = Some(old_id);
-            for post in self
-                .posts
-                .iter_mut()
-                .filter(|post| post.species_id == old_id)
-            {
-                post.species_id = Some(new_id.clone());
+            for post in self.posts.iter_mut().filter(|post| post.species == old) {
+                post.species = new.clone();
                 changed = true;
             }
 
@@ -248,10 +244,8 @@ impl Database {
         self.species.get(index.0)
     }
 
-    pub fn species_by_maybe_id(&self, key: &Option<SpeciesId>) -> Option<&Species> {
-        let key = key.as_ref()?;
-        let index = self.species2index.get(key)?;
-        self.species.get(index.0)
+    pub fn species_of(&self, species: &PostSpecies) -> Option<&Species> {
+        self.species_by_id(species.id()?)
     }
 
     pub fn species_by_index(&self, id: &SpeciesIndex) -> Option<&Species> {
@@ -320,13 +314,10 @@ impl Database {
         self.cache_versions.species_examples = self.current_version.posts;
 
         let mut tmp = HashMap::<SpeciesId, Vec<FileMetadata>>::new();
-        for post in self
-            .posts
-            .iter()
-            .filter(|post| post.is_example)
-            .filter(|post| post.species_id.is_some())
-        {
-            let species = post.species_id.as_ref().unwrap();
+        for post in self.posts.iter().filter(|post| post.is_example) {
+            let Some(species) = post.species.id() else {
+                continue;
+            };
             tmp.entry(species.clone())
                 .and_modify(|list| {
                     list.push(post.file.clone());

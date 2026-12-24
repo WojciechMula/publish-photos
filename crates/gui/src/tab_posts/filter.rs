@@ -11,6 +11,7 @@ use db::Database;
 use db::Date;
 use db::Post;
 use db::PostId;
+use db::PostSpecies;
 use db::Selector;
 use egui::Button;
 use egui::ComboBox;
@@ -431,24 +432,27 @@ pub enum SpeciesState {
     Any,
     Empty,
     Present,
+    NotApplicable,
 }
 
 impl SpeciesState {
-    pub const ALL: [Self; 3] = [Self::Any, Self::Empty, Self::Present];
+    pub const ALL: [Self; 4] = [Self::Any, Self::Empty, Self::Present, Self::NotApplicable];
 
     pub fn name(&self) -> &'static str {
         match self {
             Self::Any => "any",
             Self::Empty => "not set",
             Self::Present => "set",
+            Self::NotApplicable => "not applicable",
         }
     }
 
     fn matches(&self, post: &Post) -> bool {
         match self {
             Self::Any => true,
-            Self::Empty => post.species_id.is_none(),
-            Self::Present => post.species_id.is_some(),
+            Self::Empty => post.species.is_unset(),
+            Self::Present => post.species.id().is_some(),
+            Self::NotApplicable => post.species == PostSpecies::NotApplicable,
         }
     }
 }
@@ -571,7 +575,7 @@ impl FilterState {
         }
 
         self.query.as_ref().is_none_or(|query| {
-            let species = db.species_by_maybe_id(&post.species_id);
+            let species = db.species_of(&post.species);
             let species_parts = species.map_or(&[][..], |species| species.search_parts.get());
 
             query.matches_chain(post.search_parts.get(), species_parts)

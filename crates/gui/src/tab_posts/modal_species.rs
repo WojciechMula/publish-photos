@@ -19,6 +19,7 @@ use const_format::formatcp as fmt;
 use db::edit_details::EditDetails;
 use db::Database;
 use db::PostId;
+use db::PostSpecies;
 use db::Species;
 use db::SpeciesId;
 use db::SpeciesIndex;
@@ -61,7 +62,7 @@ pub struct ModalSpecies {
 
 #[derive(Clone, PartialEq, Eq)]
 struct State {
-    id: Option<SpeciesId>,
+    species: PostSpecies,
     example: bool,
 }
 
@@ -100,6 +101,7 @@ pub enum Message {
     SetExample(bool),
     FilterByName(String),
     UnsetSpecies,
+    SetNotApplicable,
     SoftClose,
     SaveAndExit,
     CancelAndExit,
@@ -119,6 +121,7 @@ impl Message {
             Self::SetExample(_) => unreachable!(),
             Self::FilterByName(_) => unreachable!(),
             Self::UnsetSpecies => unreachable!(),
+            Self::SetNotApplicable => unreachable!(),
             Self::SoftClose => help::SOFT_CLOSE,
             Self::SaveAndExit => help::SAVE_AND_EXIT,
             Self::CancelAndExit => unreachable!(),
@@ -145,7 +148,7 @@ impl ModalSpecies {
     pub fn new(id: PostId, db: &Database) -> Self {
         let post = db.post(&id);
         let original = State {
-            id: post.species_id.clone(),
+            species: post.species.clone(),
             example: post.is_example,
         };
 
@@ -267,7 +270,7 @@ impl ModalSpecies {
             }
             Message::SetSpecies(index) => {
                 if let Some(species) = db.species_by_index(&index) {
-                    self.new.id = Some(species.id());
+                    self.new.species = PostSpecies::Known(species.id());
                     self.new.example = false;
                 }
             }
@@ -279,6 +282,10 @@ impl ModalSpecies {
             }
             Message::UnsetSpecies => {
                 self.new.reset();
+            }
+            Message::SetNotApplicable => {
+                self.new.reset();
+                self.new.species = PostSpecies::NotApplicable;
             }
             Message::SoftClose => {
                 if self.is_modified() {
@@ -307,7 +314,7 @@ impl ModalSpecies {
                     self.persist_history(ctx);
 
                     tab_queue.push_back(TabMessage::EditDetails(vec![
-                        EditDetails::SetSpecies(self.id, self.new.id.clone()),
+                        EditDetails::SetSpecies(self.id, self.new.species.clone()),
                         EditDetails::Example(self.id, self.new.example),
                     ]));
                 }
@@ -340,7 +347,7 @@ impl ModalSpecies {
     }
 
     fn persist_history(&mut self, ctx: &Context) {
-        let Some(id) = self.new.id.as_ref() else {
+        let Some(id) = self.new.species.id() else {
             return;
         };
 
@@ -471,7 +478,7 @@ impl ModalSpecies {
         tab_queue: &mut TabMessageQueue,
         queue: &mut MessageQueue,
     ) {
-        if let Some(species) = db.species_by_maybe_id(&self.new.id) {
+        if let Some(species) = db.species_of(&self.new.species) {
             ui.horizontal(|ui| {
                 ui.heading("Selected species");
                 if ui.button("Edit").clicked() {
@@ -479,15 +486,20 @@ impl ModalSpecies {
                 }
             });
 
-            if ui.button("🗙 Clear").clicked() {
-                queue.push_back(Message::UnsetSpecies);
-            }
+            ui.horizontal(|ui| {
+                if ui.button("🗙 Clear").clicked() {
+                    queue.push_back(Message::UnsetSpecies);
+                }
+                if ui.button("No species").clicked() {
+                    queue.push_back(Message::SetNotApplicable);
+                }
+            });
 
             self.draw_species_details(ui, species);
 
             let mut flag = self.new.example;
 
-            let unchanged_species = self.original.id == self.new.id;
+            let unchanged_species = self.original.species == self.new.species;
             let changed_is_example = self.original.example != self.new.example;
             let label = if unchanged_species && changed_is_example {
                 "is example (modified)"
@@ -501,14 +513,24 @@ impl ModalSpecies {
         } else {
             ui.heading("Selected species");
 
-            ui.label("no species selected");
+            if self.new.species == PostSpecies::NotApplicable {
+                ui.label("this post has no species");
+                if ui.button("🗙 Clear").clicked() {
+                    queue.push_back(Message::UnsetSpecies);
+                }
+            } else {
+                ui.label("no species selected");
+                if ui.button("No species").clicked() {
+                    queue.push_back(Message::SetNotApplicable);
+                }
+            }
         }
 
-        if self.original.id.is_some() && self.original.id != self.new.id {
+        if self.original.species.id().is_some() && self.original.species != self.new.species {
             ui.separator();
 
             ui.heading("Previous species");
-            if let Some(species) = db.species_by_maybe_id(&self.original.id) {
+            if let Some(species) = db.species_of(&self.original.species) {
                 if ui.button("🗙 Revert").clicked() {
                     queue.push_back(Message::RevertSpecies);
                 }
@@ -621,7 +643,7 @@ impl ModalSpecies {
 
 impl State {
     fn reset(&mut self) {
-        self.id = None;
+        self.species = PostSpecies::Unset;
         self.example = false;
     }
 }

@@ -1,8 +1,8 @@
 use crate::Database;
 use crate::Post;
 use crate::PostId;
+use crate::PostSpecies;
 use crate::PostState;
-use crate::SpeciesId;
 use crate::TagList;
 use crate::Transaction;
 use crate::post::PublishedState;
@@ -14,7 +14,7 @@ pub enum EditDetails {
     SetPolish(PostId, String),
     SetEnglish(PostId, String),
     SetTags(PostId, TagList),
-    SetSpecies(PostId, Option<SpeciesId>),
+    SetSpecies(PostId, PostSpecies),
     SetSocialMediaLink(PostId, String, SocialMediaLink),
     ToggleLabel(PostId, String),
 }
@@ -43,10 +43,18 @@ impl EditDetails {
 /// Applies changes of a single post made by one user action.
 ///
 /// They are undone together.
-pub fn apply(actions: Vec<EditDetails>, db: &mut Database) {
+pub fn apply(mut actions: Vec<EditDetails>, db: &mut Database) {
     let Some(id) = actions.first().map(EditDetails::id) else {
         return;
     };
+
+    // A post without species cannot be an example of one.
+    if actions
+        .iter()
+        .any(|a| matches!(a, EditDetails::SetSpecies(_, PostSpecies::NotApplicable)))
+    {
+        actions.push(EditDetails::Example(id, false));
+    }
 
     let before = PostState::of(db.post(&id));
     let post = db.post_mut(&id);
@@ -117,10 +125,10 @@ fn apply_aux(action: EditDetails, post: &mut Post) -> Option<EditDetails> {
                 None
             }
         }
-        EditDetails::SetSpecies(id, maybe_species) => {
-            if post.species_id != maybe_species {
-                let prev = post.species_id.clone();
-                post.species_id = maybe_species;
+        EditDetails::SetSpecies(id, species) => {
+            if post.species != species {
+                let prev = post.species.clone();
+                post.species = species;
 
                 Some(EditDetails::SetSpecies(id, prev))
             } else {
@@ -188,6 +196,7 @@ mod test {
     use super::*;
     use crate::Post;
     use crate::Species;
+    use crate::SpeciesId;
     use std::path::Path;
 
     fn database() -> Database {
@@ -266,15 +275,42 @@ mod test {
         db.add_species(&entry);
         let old = entry.id();
 
-        apply(vec![EditDetails::SetSpecies(A, Some(old))], &mut db);
-        apply(vec![EditDetails::SetSpecies(A, None)], &mut db);
+        let old = PostSpecies::Known(old);
+        apply(vec![EditDetails::SetSpecies(A, old)], &mut db);
+        apply(
+            vec![EditDetails::SetSpecies(A, PostSpecies::Unset)],
+            &mut db,
+        );
 
         let mut renamed = db.species[0].clone();
         renamed.latin = species("Cus dus").latin;
         db.update_species(&renamed);
 
         undo_last(&mut db);
-        assert_eq!(db.post(&A).species_id, Some(renamed.id()));
+        assert_eq!(db.post(&A).species, PostSpecies::Known(renamed.id()));
+    }
+
+    #[test]
+    fn post_without_species_is_not_an_example() {
+        let mut db = database();
+        let known = PostSpecies::Known(species("Aus bus"));
+        apply(
+            vec![
+                EditDetails::SetSpecies(A, known.clone()),
+                EditDetails::Example(A, true),
+            ],
+            &mut db,
+        );
+
+        apply(
+            vec![EditDetails::SetSpecies(A, PostSpecies::NotApplicable)],
+            &mut db,
+        );
+        assert!(!db.post(&A).is_example);
+
+        undo_last(&mut db);
+        assert_eq!(db.post(&A).species, known);
+        assert!(db.post(&A).is_example);
     }
 
     #[test]

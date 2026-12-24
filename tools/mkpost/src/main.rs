@@ -67,7 +67,7 @@ fn main() -> Result<(), Error> {
 
     let mut n = 0;
     for post in db.posts.iter().filter(pred) {
-        let Some(species_id) = post.species_id.as_ref() else {
+        let Some(species_id) = post.species.id() else {
             continue;
         };
 
@@ -99,7 +99,7 @@ fn main() -> Result<(), Error> {
     }
 
     for post in db.posts.iter().filter(pred) {
-        if post.species_id.is_some() {
+        if post.species.id().is_some() {
             continue;
         }
 

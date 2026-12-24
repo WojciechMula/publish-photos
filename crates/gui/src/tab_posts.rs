@@ -49,6 +49,7 @@ use db::Date;
 use db::Month;
 use db::Post;
 use db::PostId;
+use db::PostSpecies;
 use db::Selector;
 use db::SelectorLevel;
 use db::SpeciesId;
@@ -533,7 +534,8 @@ impl TabPosts {
             }
             Message::PasteSpecies(post_id, species_text) => {
                 if let Ok(species_id) = SpeciesId::try_from(species_text) {
-                    let edit_details = EditDetails::SetSpecies(post_id, Some(species_id));
+                    let edit_details =
+                        EditDetails::SetSpecies(post_id, PostSpecies::Known(species_id));
 
                     main_queue.push_back(edit_details.into());
                 }
@@ -1774,11 +1776,12 @@ impl TabPosts {
             if ui.button(ICON_EDIT).clicked() {
                 queue.push_back(Message::EditSpecies(post.id));
             }
-            if button::copy(ui, post.species_id.is_some()) {
-                let species_text = String::from(post.species_id.as_ref().unwrap());
+            let known = post.species.id();
+            if button::copy(ui, known.is_some()) {
+                let species_text = String::from(known.unwrap());
                 queue.push_back(ClipboardValue::species(species_text).into());
             }
-            if let Some(species_id) = &post.species_id {
+            if let Some(species_id) = known {
                 if let Some(species) = db.species_by_id(species_id) {
                     let action = crate::species_view::singleline(ui, species);
                     if let Some(action) = action {
@@ -1804,6 +1807,8 @@ impl TabPosts {
                     let color = ui.visuals().error_fg_color;
                     ui.colored_label(color, format!("{species_id:?} does not exist"));
                 }
+            } else if post.species == PostSpecies::NotApplicable {
+                ui.label("no species");
             } else {
                 if clipboard.available(ClipboardKind::Species) {
                     let entries = clipboard.get(ClipboardKind::Species);
@@ -1827,8 +1832,15 @@ impl TabPosts {
                             }
                         });
                     }
-                } else {
-                    ui.label("—");
+                }
+
+                if ui.button("Species not applicable").clicked() {
+                    let msg = EditDetails::SetSpecies(post.id, PostSpecies::NotApplicable);
+                    queue.push_back(msg.into());
+                }
+
+                if ui.button("Select species").clicked() {
+                    queue.push_back(Message::EditSpecies(post.id));
                 }
             }
         });

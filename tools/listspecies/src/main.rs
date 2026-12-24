@@ -36,7 +36,7 @@ fn main() -> Result {
     println!("loading {}", path.display());
     let db = Database::from_file(&path)?;
 
-    let pred = |post: &&Post| -> bool { post.date.year == year && post.species_id.is_some() };
+    let pred = |post: &&Post| -> bool { post.date.year == year && post.species.id().is_some() };
 
     let mut result = Vec::<Species>::new();
     for species in db.species.iter() {
@@ -48,12 +48,12 @@ fn main() -> Result {
             continue;
         }
 
-        let species_id = Some(species.id());
+        let species_id = species.id();
         let exists = db
             .posts
             .iter()
             .filter(pred)
-            .any(|post| post.species_id == species_id);
+            .any(|post| post.species.id() == Some(&species_id));
 
         if exists {
             result.push(species.clone());
@@ -64,7 +64,7 @@ fn main() -> Result {
 
     let mut i = 1;
     for species in result.iter() {
-        let species_id = Some(species.id());
+        let species_id = species.id();
 
         let latin = species.latin.as_str();
         let pl = species.pl_primary().map_or("", String::as_str);
@@ -73,7 +73,7 @@ fn main() -> Result {
             .posts
             .iter()
             .filter(pred)
-            .filter(|post| post.species_id == species_id)
+            .filter(|post| post.species.id() == Some(&species_id))
         {
             let src = &post.file.full_path;
             let dst = dst_dir.join(format!("{i:03}-{latin}-{pl}.jpg"));

@@ -24,6 +24,9 @@ use post::PostState;
 pub use post::PublishedState;
 pub use post::SocialMediaState;
 
+mod post_species;
+pub use post_species::PostSpecies;
+
 mod search_parts;
 pub use search_parts::SearchParts;
 

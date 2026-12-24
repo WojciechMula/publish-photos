@@ -28,13 +28,6 @@ impl RecentSpecies {
         let day_selector = Selector::ByDate(post.date);
         let month_selector = day_selector.trim_to(SelectorLevel::Month).unwrap();
 
-        let species_index = |id: &Option<SpeciesId>| -> Option<SpeciesIndex> {
-            match id {
-                Some(id) => db.species_by_id(id).map(|species| species.index),
-                None => None,
-            }
-        };
-
         for species_id in hist.iter().rev() {
             if let Some(species) = db.species_by_id(species_id) {
                 let index = species.index;
@@ -45,7 +38,7 @@ impl RecentSpecies {
 
         if let Some(view) = db.picture_views.get(day_selector) {
             for post in view.iter().map(|id| db.post(id)) {
-                let Some(index) = species_index(&post.species_id) else {
+                let Some(index) = db.species_of(&post.species).map(|s| s.index) else {
                     continue;
                 };
 
@@ -60,7 +53,7 @@ impl RecentSpecies {
 
         if let Some(view) = db.picture_views.get(month_selector) {
             for post in view.iter().map(|id| db.post(id)) {
-                let Some(index) = species_index(&post.species_id) else {
+                let Some(index) = db.species_of(&post.species).map(|s| s.index) else {
                     continue;
                 };
 
