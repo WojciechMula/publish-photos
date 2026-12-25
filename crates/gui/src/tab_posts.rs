@@ -1,4 +1,5 @@
 mod filter;
+mod height_cache;
 mod modal_desc;
 pub mod modal_publish;
 mod modal_species;
@@ -8,6 +9,7 @@ mod selector_nav;
 use selector_nav::SelectorNavigation;
 
 use filter::Filter;
+use height_cache::HeightCache;
 use modal_desc::Message as ModalDescriptionMessage;
 use modal_desc::ModalDescription;
 use modal_publish::Message as ModalPublishMessage;
@@ -69,6 +71,8 @@ use egui::Label;
 use egui::Layout;
 use egui::Modifiers;
 use egui::Panel;
+use egui::Rect;
+use egui::Response;
 use egui::RichText;
 use egui::ScrollArea;
 use egui::Sense;
@@ -124,6 +128,7 @@ pub struct TabPosts {
     labels_version: u64,
     enabled_labels_count: usize,
     labels: LabelsMap,
+    height_cache: HeightCache,
 
     pub queue: MessageQueue,
 }
@@ -422,6 +427,7 @@ impl TabPosts {
             labels_version: u64::MAX,
             labels: LabelsMap::new(),
             enabled_labels_count: 0,
+            height_cache: HeightCache::default(),
         }
     }
 
@@ -1325,7 +1331,7 @@ impl TabPosts {
     }
 
     fn draw_main_list(
-        &self,
+        &mut self,
         ui: &mut Ui,
         image_cache: &mut ImageCache,
         style: &Style,
@@ -1337,9 +1343,33 @@ impl TabPosts {
             .id_salt((ID_PREFIX, "scroll-main-list", self.filter.get_current()))
             .show(ui, |ui| {
                 let mut hovered: Option<PostId> = None;
+                let width = ui.available_width();
+                self.height_cache
+                    .set_preview_width(style.image.preview_width);
+
                 for id in self.view.iter() {
+                    // A post which is not visible only takes its space. It is
+                    // drawn anyway if we have to scroll to it, or if an editor
+                    // is open, as otherwise the editor would lose focus.
+                    if let Some(size) = self.height_cache.get(*id, width) {
+                        let rect = Rect::from_min_size(ui.cursor().min, size);
+                        let needed = ui.is_rect_visible(rect)
+                            || (self.scroll_to_selected && self.selected == Some(*id))
+                            || self.is_edited(*id);
+
+                        if !needed {
+                            // consumes one auto id, the same as a drawn post
+                            ui.allocate_space(size);
+                            continue;
+                        }
+                    }
+
                     let post = db.post(id);
-                    if self.draw_post(ui, image_cache, style, post, db, queue, clipboard) {
+                    let resp = self.draw_post(ui, image_cache, style, post, db, queue, clipboard);
+
+                    self.height_cache.insert(*id, width, resp.rect.size());
+
+                    if resp.contains_pointer() {
                         hovered = Some(*id);
                     }
                 }
@@ -1348,6 +1378,12 @@ impl TabPosts {
                     queue.push_back(Message::Hovered(hovered));
                 }
             });
+    }
+
+    fn is_edited(&self, id: PostId) -> bool {
+        [Field::Polish, Field::English]
+            .into_iter()
+            .any(|field| self.inline_editors.contains_key(&(id, field)))
     }
 
     fn draw_post(
@@ -1359,7 +1395,7 @@ impl TabPosts {
         db: &Database,
         queue: &mut MessageQueue,
         clipboard: &Clipboard,
-    ) -> bool {
+    ) -> Response {
         let fill = self.fill(post, style);
 
         let resp = frame(ui, fill, |ui| {
@@ -1380,7 +1416,7 @@ impl TabPosts {
 
         resp.context_menu(|ui| self.post_context_menu(ui, post, db, queue));
 
-        resp.contains_pointer()
+        resp
     }
 
     fn draw_selectors(&mut self, ui: &mut Ui, db: &Database, queue: &mut MessageQueue) {
