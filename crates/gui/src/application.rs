@@ -25,9 +25,12 @@ use db::edit_details::EditDetails;
 use db::Database;
 use db::PostId;
 use eframe::egui::Context;
+use egui::containers::menu::MenuButton;
 use egui::style::ScrollAnimation;
+use egui::vec2;
 use egui::Align;
 use egui::Button;
+use egui::CornerRadius;
 use egui::Id;
 use egui::Key;
 use egui::Layout;
@@ -40,7 +43,11 @@ use serde::Serialize;
 use std::collections::VecDeque;
 
 use crate::icons::ICON_ARROW_DOWNWARD;
+use crate::icons::ICON_CHECK_BOX;
+use crate::icons::ICON_CHECK_BOX_OUTLINE_BLANK;
+use crate::icons::ICON_COMMIT;
 use crate::icons::ICON_HELP;
+use crate::icons::ICON_REFRESH;
 use crate::icons::ICON_SETTINGS;
 use crate::icons::ICON_WARNING;
 
@@ -67,6 +74,7 @@ pub struct Application {
     clipboard: Clipboard,
 
     keyboard_mapping: KeyboardMapping,
+    save_mode: SaveMode,
 }
 
 pub type MessageQueue = VecDeque<Message>;
@@ -101,6 +109,8 @@ pub enum Message {
     SelectTabTagGroup,
     SelectTabLabels,
     OpenHelp,
+    SelectSaveCommit,
+    SelectSave,
 }
 
 impl Message {
@@ -134,6 +144,8 @@ impl Message {
             Self::SelectTabLabels => "select tab labels",
             Self::OpenHelp => "keyboard shortcuts help",
             Self::ConfirmResult(_) => unreachable!(),
+            Self::SelectSaveCommit => unreachable!(),
+            Self::SelectSave => unreachable!(),
         }
     }
 }
@@ -171,6 +183,8 @@ impl Clone for Message {
             Self::ConfirmResult(val) => {
                 Self::ConfirmResult(val.as_ref().map(|boxed| Box::new(*boxed.clone())))
             }
+            Self::SelectSaveCommit => Self::SelectSaveCommit,
+            Self::SelectSave => Self::SelectSave,
         }
     }
 }
@@ -198,6 +212,21 @@ impl Tab {
             Self::TagTranslations => "Tag translations",
             Self::TagGroups => "Tag groups",
             Self::Labels => "Labels",
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+enum SaveMode {
+    SaveCommit,
+    Save,
+}
+
+impl SaveMode {
+    const fn name(&self) -> &'static str {
+        match self {
+            Self::SaveCommit => "Save and commit",
+            Self::Save => "Save database",
         }
     }
 }
@@ -235,6 +264,7 @@ impl Application {
             can_close: false,
             keyboard_mapping,
             clipboard: Clipboard::default(),
+            save_mode: SaveMode::Save,
         }
     }
 
@@ -483,6 +513,12 @@ impl Application {
 
                 self.queue.push_back(Message::CloseModal);
             }
+            Message::SelectSaveCommit => {
+                self.save_mode = SaveMode::SaveCommit;
+            }
+            Message::SelectSave => {
+                self.save_mode = SaveMode::Save;
+            }
         }
     }
 
@@ -504,6 +540,8 @@ impl Application {
         self.active_tab =
             eframe::get_value(storage, "main-active-tab").unwrap_or(self.active_tab.clone());
         self.style = eframe::get_value(storage, "main-style").unwrap_or(self.style.clone());
+        self.save_mode =
+            eframe::get_value(storage, "main-save-mode").unwrap_or(self.save_mode.clone());
 
         self.posts.load(storage);
         self.species.load(storage);
@@ -582,35 +620,7 @@ impl eframe::App for Application {
                     });
 
                     col2.with_layout(Layout::right_to_left(Align::TOP), |ui| {
-                        // right-to-left layout: the arrow ends up to the right of "Save database"
-                        ui.menu_button(ICON_ARROW_DOWNWARD, |ui| {
-                            if ui.button("Refresh database").clicked() {
-                                self.queue.push_back(Message::RefreshDatabase);
-                                ui.close();
-                            }
-                            if self.under_git && ui.button("Commit").clicked() {
-                                self.queue.push_back(Message::OpenCommit);
-                                ui.close();
-                            }
-                        });
-
-                        if self.db.is_dirty() {
-                            let button =
-                                Button::new("Save database").fill(self.style.button.save_database);
-
-                            if ui.add(button).clicked() {
-                                self.queue.push_back(Message::SaveDatabase);
-                            }
-                        } else {
-                            let button = Button::new("Save database").sense(Sense::empty());
-                            ui.add(button);
-                        }
-
-                        if ui.button(ICON_SETTINGS).clicked() {
-                            let window: Box<dyn ModalWindowTrait> =
-                                Box::new(ModalSettings::new(&self.style));
-                            self.queue.push_back(Message::OpenModal(window));
-                        }
+                        self.save_button(ui);
 
                         if ui.button(ICON_HELP).clicked() {
                             self.queue.push_back(Message::OpenHelp);
@@ -637,6 +647,7 @@ impl eframe::App for Application {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, "main-active-tab", &self.active_tab);
         eframe::set_value(storage, "main-style", &self.style);
+        eframe::set_value(storage, "main-save-mode", &self.save_mode);
 
         self.posts.save(storage);
         self.species.save(storage);
@@ -645,6 +656,104 @@ impl eframe::App for Application {
 }
 
 impl Application {
+    /// A split button: "Save database" and a dropdown with other database actions,
+    /// drawn as a single rectangle divided into two parts.
+    fn save_button(&mut self, ui: &mut egui::Ui) {
+        ui.scope(|ui| {
+            let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+            let radius = ui.visuals().widgets.inactive.corner_radius;
+
+            // the parts overlap by the border width, so they share a single divider
+            ui.spacing_mut().item_spacing.x = -stroke.width;
+            // All states use the same border width, otherwise the parts change their size
+            // (and move) when hovered. No expansion, so none of them sticks out.
+            let widgets = &mut ui.visuals_mut().widgets;
+            for visuals in [
+                &mut widgets.inactive,
+                &mut widgets.hovered,
+                &mut widgets.active,
+                &mut widgets.open,
+            ] {
+                visuals.bg_stroke = stroke;
+                visuals.expansion = 0.0;
+            }
+
+            let min_size = vec2(0.0, ui.spacing().interact_size.y);
+
+            // right-to-left layout: the dropdown part goes first
+            let arrow = Button::new(ICON_ARROW_DOWNWARD)
+                .min_size(min_size)
+                .corner_radius(CornerRadius {
+                    nw: 0,
+                    sw: 0,
+                    ..radius
+                });
+            MenuButton::from_button(arrow).ui(ui, |ui| {
+                if self.under_git {
+                    let items = [
+                        (SaveMode::Save, Message::SelectSave),
+                        (SaveMode::SaveCommit, Message::SelectSaveCommit),
+                    ];
+
+                    for (mode, msg) in items {
+                        let label = if self.save_mode == mode {
+                            format!("{ICON_CHECK_BOX} {}", mode.name())
+                        } else {
+                            format!("{ICON_CHECK_BOX_OUTLINE_BLANK} {}", mode.name())
+                        };
+
+                        if ui.button(label).clicked() {
+                            self.queue.push_back(msg);
+                        }
+                    }
+
+                    ui.separator();
+
+                    if ui.button(fmt!("{ICON_COMMIT} Commit")).clicked() {
+                        self.queue.push_back(Message::OpenCommit);
+                        ui.close();
+                    }
+
+                    ui.separator();
+                }
+
+                if ui.button(fmt!("{ICON_REFRESH} Refresh database")).clicked() {
+                    self.queue.push_back(Message::RefreshDatabase);
+                    ui.close();
+                }
+
+                ui.separator();
+
+                if ui.button(fmt!("{ICON_SETTINGS} Settings")).clicked() {
+                    let window: Box<dyn ModalWindowTrait> =
+                        Box::new(ModalSettings::new(&self.style));
+                    self.queue.push_back(Message::OpenModal(window));
+                    ui.close();
+                }
+            });
+
+            let mut save = Button::new(self.save_mode.name())
+                .min_size(min_size)
+                .corner_radius(CornerRadius {
+                    ne: 0,
+                    se: 0,
+                    ..radius
+                });
+            if self.db.is_dirty() {
+                save = save.fill(self.style.button.save_database);
+            } else {
+                save = save.sense(Sense::empty());
+            }
+
+            if ui.add(save).clicked() {
+                match &self.save_mode {
+                    SaveMode::Save => self.queue.push_back(Message::SaveDatabase),
+                    SaveMode::SaveCommit => self.queue.push_back(Message::SaveCommitDatabase),
+                }
+            }
+        });
+    }
+
     fn update_tab(&mut self, ui: &mut egui::Ui) {
         match self.active_tab {
             Tab::Posts => self.posts.update(
