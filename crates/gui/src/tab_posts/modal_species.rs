@@ -12,6 +12,7 @@ use crate::keyboard::KeyboardMapping;
 use crate::search_box::SearchBox;
 use crate::species_view::SpeciesViewAction;
 use crate::style::Style;
+use crate::tab_posts::ClipboardValue;
 use crate::tab_posts::Message as TabMessage;
 use crate::tab_posts::MessageQueue as TabMessageQueue;
 use crate::widgets::HistoryInputAction;
@@ -483,6 +484,11 @@ impl ModalSpecies {
                 ui.heading("Selected species");
                 if ui.button("Edit").clicked() {
                     tab_queue.push_back(TabMessage::EditSpeciesDetails(species.index));
+                }
+                let enabled = true;
+                if button::copy(ui, enabled) {
+                    let cv = ClipboardValue::species(species.id().into());
+                    tab_queue.push_back(cv.into());
                 }
             });
 
