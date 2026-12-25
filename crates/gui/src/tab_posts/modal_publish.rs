@@ -55,17 +55,6 @@ pub enum Message {
     Cancel,
 }
 
-impl Message {
-    pub const fn name(&self) -> &str {
-        match self {
-            Self::Publish => "mark post as published and close window",
-            Self::CopyText => "copy text to clipboard",
-            Self::CopyPath => "copy path of photo",
-            Self::Cancel => "cancel publishing",
-        }
-    }
-}
-
 impl ModalPublish {
     pub fn new(id: PostId, db: &Database) -> Self {
         let post = db.post(&id);
@@ -100,11 +89,19 @@ impl ModalPublish {
         }
 
         KeyboardMapping::default()
-            .key(Key::Escape, msg(Message::Cancel))
-            .key(Key::Num1, msg(Message::CopyText))
-            .key(Key::Num2, msg(Message::CopyPath))
-            .ctrl(Key::S, msg(Message::Publish))
-            .ctrl(Key::P, msg(Message::Publish))
+            .key(Key::Escape, msg(Message::Cancel), "cancel publishing")
+            .key(Key::Num1, msg(Message::CopyText), "copy text to clipboard")
+            .key(Key::Num2, msg(Message::CopyPath), "copy path of photo")
+            .ctrl(
+                Key::S,
+                msg(Message::Publish),
+                "mark post as published and close window",
+            )
+            .ctrl(
+                Key::P,
+                msg(Message::Publish),
+                "mark post as published and close window",
+            )
     }
 
     fn handle_message(&mut self, msg: Message, tab_queue: &mut TabMessageQueue) {

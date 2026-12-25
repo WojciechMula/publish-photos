@@ -111,28 +111,6 @@ pub enum Message {
     SearchBoxAction(HistoryInputAction),
 }
 
-impl Message {
-    pub const fn name(&self) -> &str {
-        match self {
-            Self::RefreshView => unreachable!(),
-            Self::SpeciesHovered(_) => unreachable!(),
-            Self::SpeciesViewAction { .. } => unreachable!(),
-            Self::SetSpecies(_) => unreachable!(),
-            Self::RevertSpecies => unreachable!(),
-            Self::SetExample(_) => unreachable!(),
-            Self::FilterByName(_) => unreachable!(),
-            Self::UnsetSpecies => unreachable!(),
-            Self::SetNotApplicable => unreachable!(),
-            Self::SoftClose => help::SOFT_CLOSE,
-            Self::SaveAndExit => help::SAVE_AND_EXIT,
-            Self::CancelAndExit => unreachable!(),
-            Self::FocusSearch => help::FOCUS_SEARCH,
-            Self::ThumbnailSize(_) => unreachable!(),
-            Self::SearchBoxAction(_) => unreachable!(),
-        }
-    }
-}
-
 impl From<Message> for TabMessage {
     fn from(val: Message) -> Self {
         Self::ModalSpecies(val)
@@ -230,10 +208,10 @@ impl ModalSpecies {
         }
 
         KeyboardMapping::default()
-            .key(Key::Escape, msg(Message::SoftClose))
-            .key(Key::Slash, msg(Message::FocusSearch))
-            .ctrl(Key::Slash, msg(Message::FocusSearch))
-            .ctrl(Key::S, msg(Message::SaveAndExit))
+            .key(Key::Escape, msg(Message::SoftClose), help::SOFT_CLOSE)
+            .key(Key::Slash, msg(Message::FocusSearch), help::FOCUS_SEARCH)
+            .ctrl(Key::Slash, msg(Message::FocusSearch), help::FOCUS_SEARCH)
+            .ctrl(Key::S, msg(Message::SaveAndExit), help::SAVE_AND_EXIT)
     }
 
     fn handle_message(

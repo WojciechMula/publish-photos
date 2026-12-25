@@ -31,7 +31,8 @@ pub struct ModalSettings {
 
 impl ModalSettings {
     pub fn new(style: &Style) -> Self {
-        let keyboard_mapping = KeyboardMapping::default().key(Key::Escape, Message::CloseModal);
+        let keyboard_mapping =
+            KeyboardMapping::default().key(Key::Escape, Message::CloseModal, "close window");
 
         Self {
             new: style.clone(),

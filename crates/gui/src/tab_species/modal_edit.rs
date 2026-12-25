@@ -72,28 +72,6 @@ pub enum Message {
     ChangeCategory(Option<String>),
 }
 
-impl Message {
-    pub const fn name(&self) -> &str {
-        match self {
-            Self::SoftClose => help::SOFT_CLOSE,
-            Self::SaveAndExit => help::SAVE_AND_EXIT,
-            Self::CancelAndExit => unreachable!(),
-            Self::ChangeLatin(_) => unreachable!(),
-            Self::ChangeTaxonomicRank(_) => unreachable!(),
-            Self::ChangePolish(..) => unreachable!(),
-            Self::AddPolish => unreachable!(),
-            Self::DelPolish(..) => unreachable!(),
-            Self::ChangeEnglish(..) => unreachable!(),
-            Self::AddEnglish => unreachable!(),
-            Self::DelEnglish(..) => unreachable!(),
-            Self::ChangeWikipediaPl(_) => unreachable!(),
-            Self::ChangeInsektariumPl(_) => unreachable!(),
-            Self::ChangeWikipediaEn(_) => unreachable!(),
-            Self::ChangeCategory(_) => unreachable!(),
-        }
-    }
-}
-
 impl From<Message> for TabMessage {
     fn from(val: Message) -> Self {
         Self::ModalEdit(val)
@@ -172,8 +150,13 @@ impl ModalEdit {
             .key(
                 Key::Escape,
                 MainMessage::TabSpecies(Message::SoftClose.into()),
+                help::SOFT_CLOSE,
             )
-            .ctrl(Key::S, MainMessage::TabSpecies(Message::SaveAndExit.into()))
+            .ctrl(
+                Key::S,
+                MainMessage::TabSpecies(Message::SaveAndExit.into()),
+                help::SAVE_AND_EXIT,
+            )
     }
 
     fn handle_message(

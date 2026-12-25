@@ -33,16 +33,6 @@ pub enum Message {
     SearchBoxAction(HistoryInputAction),
 }
 
-impl Message {
-    pub const fn name(&self) -> &str {
-        match self {
-            Self::AddNew => "add new translation",
-            Self::FocusSearch => "focus search box",
-            _ => "",
-        }
-    }
-}
-
 impl From<Message> for MainMessage {
     fn from(val: Message) -> Self {
         Self::TabTagTranslations(val)
@@ -82,8 +72,8 @@ impl TabTagTranslations {
 
     fn create_mapping() -> KeyboardMapping {
         KeyboardMapping::default()
-            .key(Key::Slash, Message::FocusSearch.into())
-            .ctrl(Key::Slash, Message::FocusSearch.into())
+            .key(Key::Slash, Message::FocusSearch.into(), "focus search box")
+            .ctrl(Key::Slash, Message::FocusSearch.into(), "focus search box")
     }
 
     fn handle_message(&mut self, ctx: &Context, db: &mut Database, message: Message) {

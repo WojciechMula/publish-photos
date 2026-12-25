@@ -8,47 +8,77 @@ use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::collections::HashSet;
 
+#[derive(Clone, Debug)]
+pub struct Binding {
+    pub modifiers: Modifiers,
+    pub message: Message,
+    /// Shown in the keyboard shortcuts help.
+    pub description: &'static str,
+}
+
 #[derive(Default, Clone, Debug)]
 pub struct KeyboardMapping {
-    map: HashMap<Key, Vec<(Modifiers, Message)>>,
+    map: HashMap<Key, Vec<Binding>>,
     /// Ctrl shortcuts which text widgets handle on their own.
     left_to_text: HashSet<Key>,
 }
 
 impl KeyboardMapping {
-    pub fn key(mut self, key: Key, msg: Message) -> Self {
-        self.add(key, Modifiers::NONE, msg);
+    pub fn key(mut self, key: Key, msg: Message, description: &'static str) -> Self {
+        self.add(key, Modifiers::NONE, msg, description);
         self
     }
 
-    pub fn ctrl(mut self, key: Key, msg: Message) -> Self {
-        self.add(key, Modifiers::COMMAND.plus(Modifiers::CTRL), msg);
+    pub fn ctrl(mut self, key: Key, msg: Message, description: &'static str) -> Self {
+        self.add(
+            key,
+            Modifiers::COMMAND.plus(Modifiers::CTRL),
+            msg,
+            description,
+        );
         self
     }
 
     /// Ctrl shortcut which is inactive while a text widget has focus.
-    pub fn ctrl_unless_typing(mut self, key: Key, msg: Message) -> Self {
+    pub fn ctrl_unless_typing(mut self, key: Key, msg: Message, description: &'static str) -> Self {
         self.left_to_text.insert(key);
-        self.ctrl(key, msg)
+        self.ctrl(key, msg, description)
     }
 
-    pub fn shortcut(mut self, shortcut: KeyboardShortcut, msg: Message) -> Self {
-        self.add(shortcut.logical_key, shortcut.modifiers, msg);
+    pub fn shortcut(
+        mut self,
+        shortcut: KeyboardShortcut,
+        msg: Message,
+        description: &'static str,
+    ) -> Self {
+        self.add(shortcut.logical_key, shortcut.modifiers, msg, description);
         self
     }
 
-    pub fn add(&mut self, key: Key, modifiers: Modifiers, msg: Message) {
+    pub fn add(
+        &mut self,
+        key: Key,
+        modifiers: Modifiers,
+        message: Message,
+        description: &'static str,
+    ) {
+        let binding = Binding {
+            modifiers,
+            message,
+            description,
+        };
+
         match self.map.entry(key) {
             Entry::Occupied(mut entry) => {
-                entry.get_mut().push((modifiers, msg));
+                entry.get_mut().push(binding);
             }
             Entry::Vacant(entry) => {
-                entry.insert(vec![(modifiers, msg)]);
+                entry.insert(vec![binding]);
             }
         };
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&Key, &Vec<(Modifiers, Message)>)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&Key, &Vec<Binding>)> {
         self.map.iter()
     }
 
@@ -60,10 +90,13 @@ impl KeyboardMapping {
 
         let list = self.map.get(&key)?;
 
-        for (modifiers, value) in list {
+        for Binding {
+            modifiers, message, ..
+        } in list
+        {
             if !modifiers.is_none() && consume_key(input, *modifiers, key) {
                 discard_text_input(input);
-                return Some(value.clone());
+                return Some(message.clone());
             }
         }
 
@@ -74,10 +107,13 @@ impl KeyboardMapping {
         let key = key_pressed(input)?;
         let list = self.map.get(&key)?;
 
-        for (modifiers, value) in list {
+        for Binding {
+            modifiers, message, ..
+        } in list
+        {
             if consume_key(input, *modifiers, key) {
                 discard_text_input(input);
-                return Some(value.clone());
+                return Some(message.clone());
             }
         }
 

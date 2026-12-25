@@ -276,84 +276,6 @@ pub enum Message {
     FullScreenToogleShowLabels,
 }
 
-impl Message {
-    pub const fn name(&self) -> &str {
-        match self {
-            Self::EditDescription(_) => unreachable!(),
-            Self::EditTags(_) => unreachable!(),
-            Self::EditSpecies(_) => unreachable!(),
-            Self::Select(_) => unreachable!(),
-            Self::Publish(_) => unreachable!(),
-            Self::InlineEditStart { .. } => unreachable!(),
-            Self::InlineEditChange { .. } => unreachable!(),
-            Self::InlineSaveChange { .. } => unreachable!(),
-            Self::InlineDiscardChanges { .. } => unreachable!(),
-            Self::EditDetails(_) => unreachable!(),
-            Self::PasteTags(..) => unreachable!(),
-            Self::PasteSpecies(..) => unreachable!(),
-            Self::ModalTags(msg) => msg.name(),
-            Self::ModalSpecies(msg) => msg.name(),
-            Self::ModalDescription(msg) => msg.name(),
-            Self::ModalPublish(msg) => msg.name(),
-            Self::CloseModal => unreachable!(),
-            Self::Confirm(_) => unreachable!(),
-            Self::Copy(..) => unreachable!(),
-            Self::RefreshView => unreachable!(),
-            Self::Hovered(_) => unreachable!(),
-            Self::PublishCurrent => "publish the highlighted post",
-            Self::EditDescriptionCurrent => "edit description of the highlighted post",
-            Self::EditTagsCurrent => "edit tags of the highlighted post",
-            Self::EditSpeciesCurrent => "edit species of the highlighted post",
-            Self::PublishSelected => "publish the selected post",
-            Self::EditDescriptionSelected => "edit description of the selected post",
-            Self::EditTagsSelected => "edit tags of the selected post",
-            Self::EditSpeciesSelected => "edit species of the selected post",
-            Self::SelectNext => "select the next post",
-            Self::SelectPrev => "select the previous post",
-            Self::SelectNextRow => "select the next post",
-            Self::SelectPrevRow => "select the previous post",
-            Self::SelectNextRowsMany => "move selection some position forward",
-            Self::SelectPrevRowsMany => "move selection some position backward",
-            Self::SelectFirst => "scroll to the beginning",
-            Self::SelectLast => "scroll to the end",
-            Self::Undo => "undo the last change",
-            Self::UndoPost(_) => unreachable!(),
-            Self::Reveal(_) => unreachable!(),
-            Self::RestoreView => unreachable!(),
-            Self::FocusSearch => "focus search bar",
-            Self::FocusItem(_) => unreachable!(),
-            Self::FilterByDate(_) => unreachable!(),
-            Self::FilterByMonth(_, _) => unreachable!(),
-            Self::SetViewKind(_) => unreachable!(),
-            Self::ToggleViewKind => "switch between grid/list view",
-            Self::SetGridColumns(_) => unreachable!(),
-            Self::EditSpeciesDetails(_) => unreachable!(),
-            Self::AddNewSpecies(_) => "add new species",
-            Self::SearchBoxAction(_) => unreachable!(),
-            Self::ToggleLabelCurrent(_) => "toggle label",
-            Self::ChangeSelector(_) => unreachable!(),
-            Self::ChangeSelectorFilter(_) => unreachable!(),
-            Self::ChangeSelectorLevel(_) => unreachable!(),
-            Self::ToggleSelectorList => "toggle selector list",
-            Self::SelectorListHasFocus(_) => unreachable!(),
-            Self::FirstSelector => "first selector",
-            Self::LastSelector => "last selector",
-            Self::FirstSameLevelSelector => "first selector at that level",
-            Self::LastSameLevelSelector => "last selector at that level",
-            Self::NextSelector => "next selector",
-            Self::PrevSelector => "previous selector",
-            Self::NextSameLevelSelector => "next selector at that level",
-            Self::PrevSameLevelSelector => "previous selector at that level",
-            Self::ParentSelector => "parent selector",
-            Self::FirstChildSelector => "first child selector",
-            Self::EnterFullScreen => "enter fullscreen mode",
-            Self::ExitFullScreen => "exit fullscreen mode",
-            Self::FullScreenToogleShowFilename => "show/hide path",
-            Self::FullScreenToogleShowLabels => "show/hide labels",
-        }
-    }
-}
-
 impl From<Message> for MainMessage {
     fn from(val: Message) -> Self {
         Self::TabPosts(val)
@@ -1023,11 +945,13 @@ impl TabPosts {
                         shortcut.logical_key,
                         shortcut.modifiers,
                         Message::ToggleLabelCurrent(entry.label.clone()).into(),
+                        "toggle label",
                     );
                     self.fullscreen_keyboard_mapping.add(
                         shortcut.logical_key,
                         shortcut.modifiers,
                         Message::ToggleLabelCurrent(entry.label.clone()).into(),
+                        "toggle label",
                     );
                     self.enabled_labels_count += 1;
                 }
@@ -1045,28 +969,89 @@ impl TabPosts {
         }
 
         KeyboardMapping::default()
-            .key(Key::Slash, msg(Message::FocusSearch))
-            .shortcut(shortcut::PUBLISH, msg(Message::PublishCurrent))
-            .ctrl_unless_typing(Key::Z, msg(Message::Undo))
+            .key(Key::Slash, msg(Message::FocusSearch), "focus search bar")
+            .shortcut(
+                shortcut::PUBLISH,
+                msg(Message::PublishCurrent),
+                "publish the highlighted post",
+            )
+            .ctrl_unless_typing(Key::Z, msg(Message::Undo), "undo the last change")
             .shortcut(
                 shortcut::EDIT_DESCRIPTION,
                 msg(Message::EditDescriptionCurrent),
+                "edit description of the highlighted post",
             )
-            .shortcut(shortcut::EDIT_TAGS, msg(Message::EditTagsCurrent))
-            .shortcut(shortcut::EDIT_SPECIES, msg(Message::EditSpeciesCurrent))
-            .shortcut(shortcut::FULLSCREEN, msg(Message::EnterFullScreen))
-            .key(Key::ArrowDown, msg(Message::SelectNextRow))
-            .key(Key::ArrowUp, msg(Message::SelectPrevRow))
-            .key(Key::ArrowLeft, msg(Message::SelectPrev))
-            .key(Key::ArrowRight, msg(Message::SelectNext))
-            .ctrl(Key::ArrowDown, msg(Message::SelectNextRowsMany))
-            .ctrl(Key::ArrowUp, msg(Message::SelectPrevRowsMany))
-            .key(Key::PageDown, msg(Message::SelectNextRowsMany))
-            .key(Key::PageUp, msg(Message::SelectPrevRowsMany))
-            .key(Key::Home, msg(Message::SelectFirst))
-            .key(Key::End, msg(Message::SelectLast))
-            .ctrl(Key::L, msg(Message::ToggleViewKind))
-            .key(Key::L, msg(Message::ToggleSelectorList))
+            .shortcut(
+                shortcut::EDIT_TAGS,
+                msg(Message::EditTagsCurrent),
+                "edit tags of the highlighted post",
+            )
+            .shortcut(
+                shortcut::EDIT_SPECIES,
+                msg(Message::EditSpeciesCurrent),
+                "edit species of the highlighted post",
+            )
+            .shortcut(
+                shortcut::FULLSCREEN,
+                msg(Message::EnterFullScreen),
+                "enter fullscreen mode",
+            )
+            .key(
+                Key::ArrowDown,
+                msg(Message::SelectNextRow),
+                "select the next post",
+            )
+            .key(
+                Key::ArrowUp,
+                msg(Message::SelectPrevRow),
+                "select the previous post",
+            )
+            .key(
+                Key::ArrowLeft,
+                msg(Message::SelectPrev),
+                "select the previous post",
+            )
+            .key(
+                Key::ArrowRight,
+                msg(Message::SelectNext),
+                "select the next post",
+            )
+            .ctrl(
+                Key::ArrowDown,
+                msg(Message::SelectNextRowsMany),
+                "move selection some position forward",
+            )
+            .ctrl(
+                Key::ArrowUp,
+                msg(Message::SelectPrevRowsMany),
+                "move selection some position backward",
+            )
+            .key(
+                Key::PageDown,
+                msg(Message::SelectNextRowsMany),
+                "move selection some position forward",
+            )
+            .key(
+                Key::PageUp,
+                msg(Message::SelectPrevRowsMany),
+                "move selection some position backward",
+            )
+            .key(
+                Key::Home,
+                msg(Message::SelectFirst),
+                "scroll to the beginning",
+            )
+            .key(Key::End, msg(Message::SelectLast), "scroll to the end")
+            .ctrl(
+                Key::L,
+                msg(Message::ToggleViewKind),
+                "switch between grid/list view",
+            )
+            .key(
+                Key::L,
+                msg(Message::ToggleSelectorList),
+                "toggle selector list",
+            )
     }
 
     fn create_selectors_mapping() -> KeyboardMapping {
@@ -1075,18 +1060,50 @@ impl TabPosts {
         }
 
         KeyboardMapping::default()
-            .key(Key::L, msg(Message::ToggleSelectorList))
-            .ctrl_unless_typing(Key::Z, msg(Message::Undo))
-            .key(Key::Home, msg(Message::FirstSelector))
-            .key(Key::End, msg(Message::LastSelector))
-            .ctrl(Key::Home, msg(Message::FirstSameLevelSelector))
-            .ctrl(Key::End, msg(Message::LastSameLevelSelector))
-            .key(Key::ArrowDown, msg(Message::NextSelector))
-            .key(Key::ArrowUp, msg(Message::PrevSelector))
-            .ctrl(Key::ArrowDown, msg(Message::NextSameLevelSelector))
-            .ctrl(Key::ArrowUp, msg(Message::PrevSameLevelSelector))
-            .key(Key::ArrowLeft, msg(Message::ParentSelector))
-            .key(Key::ArrowRight, msg(Message::FirstChildSelector))
+            .key(
+                Key::L,
+                msg(Message::ToggleSelectorList),
+                "toggle selector list",
+            )
+            .ctrl_unless_typing(Key::Z, msg(Message::Undo), "undo the last change")
+            .key(Key::Home, msg(Message::FirstSelector), "first selector")
+            .key(Key::End, msg(Message::LastSelector), "last selector")
+            .ctrl(
+                Key::Home,
+                msg(Message::FirstSameLevelSelector),
+                "first selector at that level",
+            )
+            .ctrl(
+                Key::End,
+                msg(Message::LastSameLevelSelector),
+                "last selector at that level",
+            )
+            .key(Key::ArrowDown, msg(Message::NextSelector), "next selector")
+            .key(
+                Key::ArrowUp,
+                msg(Message::PrevSelector),
+                "previous selector",
+            )
+            .ctrl(
+                Key::ArrowDown,
+                msg(Message::NextSameLevelSelector),
+                "next selector at that level",
+            )
+            .ctrl(
+                Key::ArrowUp,
+                msg(Message::PrevSameLevelSelector),
+                "previous selector at that level",
+            )
+            .key(
+                Key::ArrowLeft,
+                msg(Message::ParentSelector),
+                "parent selector",
+            )
+            .key(
+                Key::ArrowRight,
+                msg(Message::FirstChildSelector),
+                "first child selector",
+            )
     }
 
     fn create_fullscreen_mapping() -> KeyboardMapping {
@@ -1095,29 +1112,98 @@ impl TabPosts {
         }
 
         KeyboardMapping::default()
-            .shortcut(shortcut::PUBLISH, msg(Message::PublishSelected))
+            .shortcut(
+                shortcut::PUBLISH,
+                msg(Message::PublishSelected),
+                "publish the selected post",
+            )
             .shortcut(
                 shortcut::EDIT_DESCRIPTION,
                 msg(Message::EditDescriptionSelected),
+                "edit description of the selected post",
             )
-            .shortcut(shortcut::EDIT_TAGS, msg(Message::EditTagsSelected))
-            .shortcut(shortcut::EDIT_SPECIES, msg(Message::EditSpeciesSelected))
-            .key(Key::Escape, msg(Message::ExitFullScreen))
-            .shortcut(shortcut::FULLSCREEN, msg(Message::ExitFullScreen))
-            .key(Key::ArrowDown, msg(Message::SelectNextRow))
-            .key(Key::ArrowUp, msg(Message::SelectPrevRow))
-            .key(Key::ArrowLeft, msg(Message::SelectPrev))
-            .key(Key::Backspace, msg(Message::SelectPrev))
-            .key(Key::ArrowRight, msg(Message::SelectNext))
-            .key(Key::Space, msg(Message::SelectNext))
-            .ctrl(Key::ArrowDown, msg(Message::SelectNextRowsMany))
-            .ctrl(Key::ArrowUp, msg(Message::SelectPrevRowsMany))
-            .key(Key::PageDown, msg(Message::SelectNextRowsMany))
-            .key(Key::PageUp, msg(Message::SelectPrevRowsMany))
-            .key(Key::Home, msg(Message::SelectFirst))
-            .key(Key::End, msg(Message::SelectLast))
-            .key(Key::O, msg(Message::FullScreenToogleShowFilename))
-            .key(Key::L, msg(Message::FullScreenToogleShowLabels))
+            .shortcut(
+                shortcut::EDIT_TAGS,
+                msg(Message::EditTagsSelected),
+                "edit tags of the selected post",
+            )
+            .shortcut(
+                shortcut::EDIT_SPECIES,
+                msg(Message::EditSpeciesSelected),
+                "edit species of the selected post",
+            )
+            .key(
+                Key::Escape,
+                msg(Message::ExitFullScreen),
+                "exit fullscreen mode",
+            )
+            .shortcut(
+                shortcut::FULLSCREEN,
+                msg(Message::ExitFullScreen),
+                "exit fullscreen mode",
+            )
+            .key(
+                Key::ArrowDown,
+                msg(Message::SelectNextRow),
+                "select the next post",
+            )
+            .key(
+                Key::ArrowUp,
+                msg(Message::SelectPrevRow),
+                "select the previous post",
+            )
+            .key(
+                Key::ArrowLeft,
+                msg(Message::SelectPrev),
+                "select the previous post",
+            )
+            .key(
+                Key::Backspace,
+                msg(Message::SelectPrev),
+                "select the previous post",
+            )
+            .key(
+                Key::ArrowRight,
+                msg(Message::SelectNext),
+                "select the next post",
+            )
+            .key(Key::Space, msg(Message::SelectNext), "select the next post")
+            .ctrl(
+                Key::ArrowDown,
+                msg(Message::SelectNextRowsMany),
+                "move selection some position forward",
+            )
+            .ctrl(
+                Key::ArrowUp,
+                msg(Message::SelectPrevRowsMany),
+                "move selection some position backward",
+            )
+            .key(
+                Key::PageDown,
+                msg(Message::SelectNextRowsMany),
+                "move selection some position forward",
+            )
+            .key(
+                Key::PageUp,
+                msg(Message::SelectPrevRowsMany),
+                "move selection some position backward",
+            )
+            .key(
+                Key::Home,
+                msg(Message::SelectFirst),
+                "scroll to the beginning",
+            )
+            .key(Key::End, msg(Message::SelectLast), "scroll to the end")
+            .key(
+                Key::O,
+                msg(Message::FullScreenToogleShowFilename),
+                "show/hide path",
+            )
+            .key(
+                Key::L,
+                msg(Message::FullScreenToogleShowLabels),
+                "show/hide labels",
+            )
     }
 
     pub fn modal_opened(&self) -> bool {

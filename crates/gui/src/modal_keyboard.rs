@@ -19,11 +19,12 @@ pub struct ModalKeyboard {
     mappings: Vec<KeyboardMappingHelp>,
 }
 
-type KeyboardMappingHelp = Vec<(Key, Modifiers, String)>;
+type KeyboardMappingHelp = Vec<(Key, Modifiers, &'static str)>;
 
 impl Default for ModalKeyboard {
     fn default() -> Self {
-        let keyboard_mapping = KeyboardMapping::default().key(Key::Escape, Message::CloseModal);
+        let keyboard_mapping =
+            KeyboardMapping::default().key(Key::Escape, Message::CloseModal, "close window");
 
         Self {
             keyboard_mapping,
@@ -42,8 +43,8 @@ impl ModalKeyboard {
 fn mk_help(mapping: &KeyboardMapping) -> KeyboardMappingHelp {
     let mut result = KeyboardMappingHelp::new();
     for (key, bindings) in mapping.iter() {
-        for (modifiers, message) in bindings {
-            result.push((*key, *modifiers, message.name().to_owned()));
+        for binding in bindings {
+            result.push((*key, binding.modifiers, binding.description));
         }
     }
 
@@ -68,7 +69,7 @@ fn mk_help(mapping: &KeyboardMapping) -> KeyboardMappingHelp {
         res
     }
 
-    fn sort_key(val: &(Key, Modifiers, String)) -> (Key, usize) {
+    fn sort_key(val: &(Key, Modifiers, &'static str)) -> (Key, usize) {
         (val.0, weight(&val.1))
     }
 
@@ -102,7 +103,7 @@ impl ModalWindowTrait for ModalKeyboard {
                                 Shortcut::from_key_and_modifiers(*key, *modifiers)
                                     .with_color(shortcut_color),
                             );
-                            ui.label(help);
+                            ui.label(*help);
                             ui.end_row();
                         }
                     });

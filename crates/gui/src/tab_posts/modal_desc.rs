@@ -61,18 +61,6 @@ pub enum Message {
     CancelAndExit,
 }
 
-impl Message {
-    pub const fn name(&self) -> &str {
-        match self {
-            Self::FocusPolish => unreachable!(),
-            Self::FocusEnglish => unreachable!(),
-            Self::SoftClose => help::SOFT_CLOSE,
-            Self::SaveAndExit => help::SAVE_AND_EXIT,
-            Self::CancelAndExit => unreachable!(),
-        }
-    }
-}
-
 impl From<Message> for TabMessage {
     fn from(val: Message) -> Self {
         Self::ModalDescription(val)
@@ -114,7 +102,7 @@ impl ModalDescription {
             MainMessage::TabPosts(TabMessage::ModalDescription(msg))
         }
 
-        KeyboardMapping::default().key(Key::Escape, msg(Message::SoftClose))
+        KeyboardMapping::default().key(Key::Escape, msg(Message::SoftClose), help::SOFT_CLOSE)
     }
 
     fn handle_message(

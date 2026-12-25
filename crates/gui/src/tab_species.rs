@@ -65,30 +65,6 @@ pub enum Message {
     SearchBoxAction(HistoryInputAction),
 }
 
-impl Message {
-    pub const fn name(&self) -> &str {
-        match self {
-            Self::ModalEdit(msg) => msg.name(),
-            Self::OpenModalEdit(_) => unreachable!(),
-            Self::AddNew => "add new species",
-            Self::AddNewFrom(_) => "add new species",
-            Self::EditCurrent => "edit highlighted species",
-            Self::Edit(_) => unreachable!(),
-            Self::FilterByName(_) => unreachable!(),
-            Self::SortBy(_) => unreachable!(),
-            Self::RefreshView => unreachable!(),
-            Self::Hovered(_) => unreachable!(),
-            Self::Confirm(_) => unreachable!(),
-            Self::CloseModal => unreachable!(),
-            Self::FocusSearch => help::FOCUS_SEARCH,
-            Self::SpeciesViewAction(..) => unreachable!(),
-            Self::SelectPrevExample => "select the previous example from the list",
-            Self::SelectNextExample => "select the next example from the list",
-            Self::SearchBoxAction(_) => unreachable!(),
-        }
-    }
-}
-
 impl From<Message> for MainMessage {
     fn from(val: Message) -> Self {
         Self::TabSpecies(val)
@@ -157,14 +133,30 @@ impl TabSpecies {
 
     fn create_mapping() -> KeyboardMapping {
         KeyboardMapping::default()
-            .key(Key::Slash, Message::FocusSearch.into())
-            .ctrl(Key::Slash, Message::FocusSearch.into())
-            .ctrl(Key::F, Message::FocusSearch.into())
-            .key(Key::E, Message::EditCurrent.into())
-            .ctrl(Key::E, Message::EditCurrent.into())
-            .ctrl(Key::N, Message::AddNew.into())
-            .key(Key::ArrowRight, Message::SelectPrevExample.into())
-            .key(Key::ArrowLeft, Message::SelectNextExample.into())
+            .key(Key::Slash, Message::FocusSearch.into(), help::FOCUS_SEARCH)
+            .ctrl(Key::Slash, Message::FocusSearch.into(), help::FOCUS_SEARCH)
+            .ctrl(Key::F, Message::FocusSearch.into(), help::FOCUS_SEARCH)
+            .key(
+                Key::E,
+                Message::EditCurrent.into(),
+                "edit highlighted species",
+            )
+            .ctrl(
+                Key::E,
+                Message::EditCurrent.into(),
+                "edit highlighted species",
+            )
+            .ctrl(Key::N, Message::AddNew.into(), "add new species")
+            .key(
+                Key::ArrowRight,
+                Message::SelectPrevExample.into(),
+                "select the previous example from the list",
+            )
+            .key(
+                Key::ArrowLeft,
+                Message::SelectNextExample.into(),
+                "select the next example from the list",
+            )
     }
 
     pub fn load(&mut self, storage: &dyn eframe::Storage) {

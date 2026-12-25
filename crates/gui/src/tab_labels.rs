@@ -49,8 +49,8 @@ impl TabLabels {
 
     pub fn register_taken_shortcuts(&mut self, km: &KeyboardMapping) {
         for (key, list) in km.iter() {
-            for (modifiers, _) in list.iter() {
-                let shortcut = KeyboardShortcut::new(*modifiers, *key);
+            for binding in list.iter() {
+                let shortcut = KeyboardShortcut::new(binding.modifiers, *key);
                 self.taken_shortcuts.insert(shortcut);
             }
         }

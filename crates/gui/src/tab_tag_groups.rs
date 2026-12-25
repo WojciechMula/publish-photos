@@ -44,17 +44,6 @@ pub enum Message {
     Confirm(Confirm),
 }
 
-impl Message {
-    pub const fn name(&self) -> &str {
-        match self {
-            Self::AddNew => "add new group",
-            Self::CloseModal => "close window",
-            Self::ModalEdit(msg) => msg.name(),
-            _ => unreachable!(),
-        }
-    }
-}
-
 impl From<Message> for MainMessage {
     fn from(val: Message) -> Self {
         Self::TabTagGroups(val)
@@ -150,7 +139,7 @@ impl TabTagGroups {
     }
 
     fn create_mapping() -> KeyboardMapping {
-        KeyboardMapping::default().ctrl(Key::N, Message::AddNew.into())
+        KeyboardMapping::default().ctrl(Key::N, Message::AddNew.into(), "add new group")
     }
 
     pub fn modal_opened(&self) -> bool {

@@ -58,17 +58,6 @@ pub enum Message {
     Undo,
 }
 
-impl Message {
-    pub const fn name(&self) -> &str {
-        match self {
-            Self::SaveAndExit => help::SAVE_AND_EXIT,
-            Self::SoftClose => help::SOFT_CLOSE,
-            Self::Undo => help::UNDO,
-            _ => unreachable!(),
-        }
-    }
-}
-
 impl From<Message> for TabMessage {
     fn from(val: Message) -> Self {
         Self::ModalEdit(val)
@@ -130,9 +119,9 @@ impl ModalEdit {
         }
 
         KeyboardMapping::default()
-            .key(Key::Escape, msg(Message::SoftClose))
-            .ctrl(Key::S, msg(Message::SaveAndExit))
-            .ctrl(Key::Z, msg(Message::Undo))
+            .key(Key::Escape, msg(Message::SoftClose), help::SOFT_CLOSE)
+            .ctrl(Key::S, msg(Message::SaveAndExit), help::SAVE_AND_EXIT)
+            .ctrl(Key::Z, msg(Message::Undo), help::UNDO)
     }
 
     pub fn update(

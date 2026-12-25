@@ -65,22 +65,6 @@ pub enum Message {
     FocusAndSelectAllEditBox,
 }
 
-impl Message {
-    pub const fn name(&self) -> &str {
-        match self {
-            Self::TagAction(_) => unreachable!(),
-            Self::Undo => help::UNDO,
-            Self::SoftClose => help::SOFT_CLOSE,
-            Self::SaveAndExit => help::SAVE_AND_EXIT,
-            Self::CancelAndExit => unreachable!(),
-            Self::ToggleTagGroups => "show/hide list of tag groups",
-            Self::ToggleFrequentTags => "show/hide list frequent tags",
-            Self::FocusEditBox => unreachable!(),
-            Self::FocusAndSelectAllEditBox => unreachable!(),
-        }
-    }
-}
-
 impl From<Message> for TabMessage {
     fn from(val: Message) -> Self {
         Self::ModalTags(val)
@@ -172,11 +156,19 @@ impl ModalTags {
         }
 
         KeyboardMapping::default()
-            .key(Key::Escape, msg(Message::SoftClose))
-            .ctrl(Key::G, msg(Message::ToggleTagGroups))
-            .ctrl(Key::F, msg(Message::ToggleFrequentTags))
-            .ctrl(Key::Z, msg(Message::Undo))
-            .ctrl(Key::S, msg(Message::SaveAndExit))
+            .key(Key::Escape, msg(Message::SoftClose), help::SOFT_CLOSE)
+            .ctrl(
+                Key::G,
+                msg(Message::ToggleTagGroups),
+                "show/hide list of tag groups",
+            )
+            .ctrl(
+                Key::F,
+                msg(Message::ToggleFrequentTags),
+                "show/hide list frequent tags",
+            )
+            .ctrl(Key::Z, msg(Message::Undo), help::UNDO)
+            .ctrl(Key::S, msg(Message::SaveAndExit), help::SAVE_AND_EXIT)
     }
 
     fn handle_message(

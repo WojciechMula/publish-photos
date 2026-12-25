@@ -113,43 +113,6 @@ pub enum Message {
     SelectSave,
 }
 
-impl Message {
-    pub const fn name(&self) -> &str {
-        match &self {
-            Self::TabPosts(msg) => msg.name(),
-            Self::TabSpecies(msg) => msg.name(),
-            Self::TabTagGroups(msg) => msg.name(),
-            Self::TabTagTranslations(msg) => msg.name(),
-            Self::OpenModal(_) => unreachable!(),
-            Self::EditDetails(_) => unreachable!(),
-            Self::Undo => unreachable!(),
-            Self::UndoPost(_) => unreachable!(),
-            Self::Copy(..) => unreachable!(),
-            Self::CloseModal => unreachable!(),
-            Self::SaveDatabase => "save database",
-            Self::RefreshDatabase => "refresh database",
-            Self::OpenCommit => "commit database",
-            Self::CloseCommit => unreachable!(),
-            Self::SaveCommitDatabase => unreachable!(),
-            Self::Commit(_) => unreachable!(),
-            Self::SetStyle(_) => unreachable!(),
-            Self::Confirm(_) => unreachable!(),
-            Self::SoftClose => unreachable!(),
-            Self::AllowClose => unreachable!(),
-            Self::MaximizeWindow => unreachable!(),
-            Self::SelectTabPosts => "select tab posts",
-            Self::SelectTabSpecies => "select tab species",
-            Self::SelectTabTagTranslations => "select tab tag translations",
-            Self::SelectTabTagGroup => "select tab tag groups",
-            Self::SelectTabLabels => "select tab labels",
-            Self::OpenHelp => "keyboard shortcuts help",
-            Self::ConfirmResult(_) => unreachable!(),
-            Self::SelectSaveCommit => unreachable!(),
-            Self::SelectSave => unreachable!(),
-        }
-    }
-}
-
 impl Clone for Message {
     fn clone(&self) -> Self {
         match self {
@@ -270,16 +233,20 @@ impl Application {
 
     fn create_mapping(under_git: bool) -> KeyboardMapping {
         let mapping = KeyboardMapping::default()
-            .key(Key::F1, Message::OpenHelp)
-            .key(Key::F2, Message::SelectTabPosts)
-            .key(Key::F3, Message::SelectTabSpecies)
-            .key(Key::F4, Message::SelectTabTagTranslations)
-            .key(Key::F5, Message::SelectTabTagGroup)
-            .key(Key::F6, Message::SelectTabLabels)
-            .ctrl(Key::S, Message::SaveDatabase);
+            .key(Key::F1, Message::OpenHelp, "keyboard shortcuts help")
+            .key(Key::F2, Message::SelectTabPosts, "select tab posts")
+            .key(Key::F3, Message::SelectTabSpecies, "select tab species")
+            .key(
+                Key::F4,
+                Message::SelectTabTagTranslations,
+                "select tab tag translations",
+            )
+            .key(Key::F5, Message::SelectTabTagGroup, "select tab tag groups")
+            .key(Key::F6, Message::SelectTabLabels, "select tab labels")
+            .ctrl(Key::S, Message::SaveDatabase, "save database");
 
         if under_git {
-            mapping.ctrl(Key::M, Message::OpenCommit)
+            mapping.ctrl(Key::M, Message::OpenCommit, "commit database")
         } else {
             mapping
         }

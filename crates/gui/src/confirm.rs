@@ -67,9 +67,14 @@ impl Confirm {
 
             if let Some(msg) = opt.message.as_ref() {
                 let boxed = Box::new(msg.clone());
-                keyboard_mapping = keyboard_mapping.key(*key, Message::ConfirmResult(Some(boxed)));
+                keyboard_mapping = keyboard_mapping.key(
+                    *key,
+                    Message::ConfirmResult(Some(boxed)),
+                    "choose an answer",
+                );
             } else {
-                keyboard_mapping = keyboard_mapping.key(*key, Message::ConfirmResult(None));
+                keyboard_mapping =
+                    keyboard_mapping.key(*key, Message::ConfirmResult(None), "choose an answer");
             }
         }
 
