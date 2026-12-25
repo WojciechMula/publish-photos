@@ -365,8 +365,8 @@ impl Application {
             }
             Message::SaveCommitDatabase => {
                 if self.save_database() {
-                    if let Some(panel) = &mut self.commit_panel {
-                        panel.reload();
+                    if self.under_git {
+                        self.commit_panel = Some(PanelCommit::new(self.db.rootpath.clone()));
                     }
                 }
             }
@@ -633,7 +633,6 @@ impl eframe::App for Application {
         if let Some(panel) = &mut self.commit_panel {
             match panel.update(ui, &self.db) {
                 Some(CommitAction::Commit(text)) => self.queue.push_back(Message::Commit(text)),
-                Some(CommitAction::Save) => self.queue.push_back(Message::SaveCommitDatabase),
                 Some(CommitAction::Close) => self.queue.push_back(Message::CloseCommit),
                 None => {}
             }
@@ -748,7 +747,10 @@ impl Application {
             if ui.add(save).clicked() {
                 match &self.save_mode {
                     SaveMode::Save => self.queue.push_back(Message::SaveDatabase),
-                    SaveMode::SaveCommit => self.queue.push_back(Message::SaveCommitDatabase),
+                    SaveMode::SaveCommit => {
+                        self.queue.push_back(Message::SaveDatabase);
+                        self.queue.push_back(Message::OpenCommit);
+                    }
                 }
             }
         });

@@ -2,6 +2,7 @@ use crate::git;
 use crate::git::LogEntry;
 use db::Database;
 use egui::Color32;
+use egui::Id;
 use egui::Panel;
 use egui::RichText;
 use egui::ScrollArea;
@@ -13,7 +14,6 @@ const PAGE_SIZE: usize = 5;
 
 pub enum Action {
     Commit(String),
-    Save,
     Close,
 }
 
@@ -150,18 +150,34 @@ impl PanelCommit {
         egui::CentralPanel::default().show(ui, |ui| {
             if self.diff.is_empty() && db.is_dirty() {
                 ui.label("The saved file has no changes yet; the database has unsaved changes.");
-                if ui.button("Save database").clicked() {
-                    action = Some(Action::Save);
-                }
                 return;
             }
-            ui.heading("Diff");
+
+            let compact_id = Id::unique("commit-diff-compact");
+            let mut compact: bool = ui
+                .data_mut(|data| data.get_persisted(compact_id))
+                .unwrap_or_default();
+            ui.horizontal(|ui| {
+                ui.heading("Diff");
+                if ui.checkbox(&mut compact, "compact").changed() {
+                    ui.data_mut(|data| data.insert_persisted(compact_id, compact));
+                }
+            });
             ScrollArea::both().auto_shrink(false).show(ui, |ui| {
                 if self.diff.is_empty() {
                     ui.label("No changes");
                 }
-                for line in self.diff.lines() {
-                    let color = if line.starts_with("+++") || line.starts_with("---") {
+                // Compact view drops everything before the first hunk (file headers),
+                // then keeps only the added and removed lines.
+                let lines = self
+                    .diff
+                    .lines()
+                    .skip_while(|line| compact && !line.starts_with("@@"))
+                    .filter(|line| !compact || line.starts_with(['+', '-']));
+                for line in lines {
+                    let is_header =
+                        !compact && (line.starts_with("+++") || line.starts_with("---"));
+                    let color = if is_header {
                         ui.visuals().text_color()
                     } else if line.starts_with('+') {
                         Color32::from_rgb(80, 180, 80)
