@@ -79,7 +79,7 @@ pub struct Application {
 
 pub type MessageQueue = VecDeque<Message>;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Message {
     TabPosts(TabPostsMessage),
     TabSpecies(TabSpeciesMessage),
@@ -111,45 +111,6 @@ pub enum Message {
     OpenHelp,
     SelectSaveCommit,
     SelectSave,
-}
-
-impl Clone for Message {
-    fn clone(&self) -> Self {
-        match self {
-            Self::TabPosts(val) => Self::TabPosts(val.clone()),
-            Self::TabSpecies(val) => Self::TabSpecies(val.clone()),
-            Self::TabTagGroups(val) => Self::TabTagGroups(val.clone()),
-            Self::TabTagTranslations(val) => Self::TabTagTranslations(val.clone()),
-            Self::OpenModal(_) => unreachable!(),
-            Self::EditDetails(val) => Self::EditDetails(val.clone()),
-            Self::Undo => Self::Undo,
-            Self::UndoPost(val) => Self::UndoPost(*val),
-            Self::Copy(val) => Self::Copy(val.clone()),
-            Self::CloseModal => Self::CloseModal,
-            Self::SaveDatabase => Self::SaveDatabase,
-            Self::RefreshDatabase => Self::RefreshDatabase,
-            Self::OpenCommit => Self::OpenCommit,
-            Self::CloseCommit => Self::CloseCommit,
-            Self::SaveCommitDatabase => Self::SaveCommitDatabase,
-            Self::Commit(val) => Self::Commit(val.clone()),
-            Self::SetStyle(val) => Self::SetStyle(val.clone()),
-            Self::Confirm(val) => Self::Confirm(val.clone()),
-            Self::SoftClose => Self::SoftClose,
-            Self::AllowClose => Self::AllowClose,
-            Self::MaximizeWindow => Self::MaximizeWindow,
-            Self::SelectTabPosts => Self::SelectTabPosts,
-            Self::SelectTabSpecies => Self::SelectTabSpecies,
-            Self::SelectTabTagTranslations => Self::SelectTabTagTranslations,
-            Self::SelectTabTagGroup => Self::SelectTabTagGroup,
-            Self::SelectTabLabels => Self::SelectTabLabels,
-            Self::OpenHelp => Self::OpenHelp,
-            Self::ConfirmResult(val) => {
-                Self::ConfirmResult(val.as_ref().map(|boxed| Box::new(*boxed.clone())))
-            }
-            Self::SelectSaveCommit => Self::SelectSaveCommit,
-            Self::SelectSave => Self::SelectSave,
-        }
-    }
 }
 
 impl From<EditDetails> for Message {
