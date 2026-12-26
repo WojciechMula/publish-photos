@@ -39,6 +39,8 @@ use crate::keyboard::KeyboardMapping;
 use crate::labels::LabelEntry;
 use crate::style::Style;
 use crate::tab_species::Message as TabSpeciesMessage;
+use crate::tag_suggestions;
+use crate::tag_suggestions::TagSuggestions;
 use crate::widgets::checkmark;
 use crate::widgets::clickable_label_button;
 use crate::widgets::filled_label;
@@ -104,6 +106,8 @@ type LabelsMap = BTreeMap<String, LabelEntry>;
 
 pub struct TabPosts {
     post_version: u64,
+    /// Loaded on the first frame, once the database directory is known.
+    tag_suggestions: Option<TagSuggestions>,
     species_version: u64,
     view: Vec<PostId>,
     view_grouped: GroupedView,
@@ -330,6 +334,7 @@ impl TabPosts {
             scroll_to_selected: false,
             grid_columns: 1,
             post_version: u64::MAX,
+            tag_suggestions: None,
             species_version: u64::MAX,
             filter: Filter::default(),
             queue,
@@ -384,6 +389,8 @@ impl TabPosts {
 
     pub fn logic(&mut self, ctx: &Context, db: &mut Database, main_queue: &mut MainMessageQueue) {
         db.refresh_caches();
+        self.tag_suggestions
+            .get_or_insert_with(|| TagSuggestions::load(&db.rootdir));
         if (self.post_version, self.species_version)
             != (db.current_version.posts, db.current_version.species)
         {
@@ -1788,7 +1795,7 @@ impl TabPosts {
                         ui.label("tags");
                     });
 
-                    self.show_tags(ui, style, post, queue, clipboard);
+                    self.show_tags(ui, style, post, db, queue, clipboard);
                 });
 
                 ui.horizontal(|ui| {
@@ -1849,6 +1856,7 @@ impl TabPosts {
         ui: &mut Ui,
         style: &Style,
         post: &Post,
+        db: &Database,
         queue: &mut MessageQueue,
         clipboard: &Clipboard,
     ) {
@@ -1883,7 +1891,44 @@ impl TabPosts {
             for string in post.tags.iter() {
                 ui.add(tag(string, style));
             }
+
+            self.show_suggested_tags(ui, post, db, queue);
         });
+    }
+
+    fn show_suggested_tags(
+        &self,
+        ui: &mut Ui,
+        post: &Post,
+        db: &Database,
+        queue: &mut MessageQueue,
+    ) {
+        let Some(suggestions) = &self.tag_suggestions else {
+            return;
+        };
+        let suggested: Vec<&String> = suggestions
+            .missing(&post.file.rel_path, &post.tags)
+            .collect();
+        if suggested.is_empty() {
+            return;
+        }
+
+        ui.weak("suggested:");
+        let mut accepted = Vec::new();
+        for &string in &suggested {
+            let button = Button::new(format!("+ {string}")).small();
+            if ui.add(button).on_hover_text("add this tag").clicked() {
+                accepted.push(string);
+            }
+        }
+        if suggested.len() > 1 && ui.small_button("add all").clicked() {
+            accepted = suggested;
+        }
+
+        if !accepted.is_empty() {
+            let tags = tag_suggestions::accept(&post.tags, accepted, db);
+            queue.push_back(EditDetails::SetTags(post.id, tags).into());
+        }
     }
 
     fn show_species(

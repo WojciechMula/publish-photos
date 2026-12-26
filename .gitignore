@@ -1,2 +1,4 @@
 /target
 rusty-tags.vi
+/tagger/.venv
+__pycache__/

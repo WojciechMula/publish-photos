@@ -2904,6 +2904,7 @@ dependencies = [
  "log",
  "query",
  "serde",
+ "toml",
  "url",
 ]
 
