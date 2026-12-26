@@ -1903,14 +1903,16 @@ impl TabPosts {
                     self.show_tags(ui, style, post, db, queue, clipboard);
                 });
 
-                ui.horizontal(|ui| {
+                if post.species != PostSpecies::NotApplicable {
                     ui.horizontal(|ui| {
-                        ui.set_min_width(self.label_width);
-                        ui.label("species");
-                    });
+                        ui.horizontal(|ui| {
+                            ui.set_min_width(self.label_width);
+                            ui.label("species");
+                        });
 
-                    self.show_species(ui, post, db, queue, clipboard);
-                });
+                        self.show_species(ui, post, db, queue, clipboard);
+                    });
+                }
 
                 ui.horizontal(|ui| {
                     ui.horizontal(|ui| {
@@ -2102,8 +2104,6 @@ impl TabPosts {
                     let color = ui.visuals().error_fg_color;
                     ui.colored_label(color, format!("{species_id:?} does not exist"));
                 }
-            } else if post.species == PostSpecies::NotApplicable {
-                ui.label("no species");
             } else {
                 if clipboard.available(ClipboardKind::Species) {
                     let entries = clipboard.get(ClipboardKind::Species);
