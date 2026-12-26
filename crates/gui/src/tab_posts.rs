@@ -244,11 +244,13 @@ pub enum Message {
     PublishCurrent,
     EditDescriptionCurrent,
     EditTagsCurrent,
+    ReviewSuggestionsCurrent,
     EditSpeciesCurrent,
     ToggleLabelCurrent(String),
     PublishSelected,
     EditDescriptionSelected,
     EditTagsSelected,
+    ReviewSuggestionsSelected,
     EditSpeciesSelected,
     SelectNext,
     SelectPrev,
@@ -331,6 +333,7 @@ mod shortcut {
 
     pub const EDIT_DESCRIPTION: KeyboardShortcut = key(Key::E);
     pub const EDIT_TAGS: KeyboardShortcut = key(Key::T);
+    pub const REVIEW_SUGGESTIONS: KeyboardShortcut = key(Key::V);
     pub const EDIT_SPECIES: KeyboardShortcut = key(Key::S);
     pub const PUBLISH: KeyboardShortcut = key(Key::P);
     pub const FULLSCREEN: KeyboardShortcut = key(Key::F);
@@ -646,10 +649,13 @@ impl TabPosts {
                     let tags = suggestions
                         .missing(&post.file.rel_path, &post.tags)
                         .cloned()
-                        .collect();
-                    let window =
-                        ModalSuggestions::new(id, tags, |answer| suggestions.can_answer(answer));
-                    self.modal_window = ModalWindow::ModalSuggestions(Box::new(window));
+                        .collect::<Vec<_>>();
+                    if !tags.is_empty() {
+                        let window = ModalSuggestions::new(id, tags, |answer| {
+                            suggestions.can_answer(answer)
+                        });
+                        self.modal_window = ModalWindow::ModalSuggestions(Box::new(window));
+                    }
                 }
             }
             Message::ModalSuggestions(msg) => {
@@ -714,6 +720,16 @@ impl TabPosts {
             Message::EditTagsCurrent => {
                 if let Some(id) = self.hovered {
                     queue.push_back(Message::EditTags(id));
+                }
+            }
+            Message::ReviewSuggestionsCurrent => {
+                if let Some(id) = self.hovered {
+                    queue.push_back(Message::ReviewSuggestions(id));
+                }
+            }
+            Message::ReviewSuggestionsSelected => {
+                if let Some(id) = self.selected {
+                    queue.push_back(Message::ReviewSuggestions(id));
                 }
             }
             Message::EditTagsSelected => {
@@ -1062,6 +1078,11 @@ impl TabPosts {
                 "edit tags of the highlighted post",
             )
             .shortcut(
+                shortcut::REVIEW_SUGGESTIONS,
+                msg(Message::ReviewSuggestionsCurrent),
+                "review tag suggestions of the highlighted post",
+            )
+            .shortcut(
                 shortcut::EDIT_SPECIES,
                 msg(Message::EditSpeciesCurrent),
                 "edit species of the highlighted post",
@@ -1201,6 +1222,11 @@ impl TabPosts {
                 shortcut::EDIT_TAGS,
                 msg(Message::EditTagsSelected),
                 "edit tags of the selected post",
+            )
+            .shortcut(
+                shortcut::REVIEW_SUGGESTIONS,
+                msg(Message::ReviewSuggestionsSelected),
+                "review tag suggestions of the selected post",
             )
             .shortcut(
                 shortcut::EDIT_SPECIES,
@@ -1988,19 +2014,19 @@ impl TabPosts {
         }
 
         ui.weak("suggested:");
-        if !suggested.is_empty() {
-            let button = Button::new(fmt!("{ICON_DIALOGS} review")).small();
+        if suggested.len() > 1 {
+            let button = Button::new(fmt!("{ICON_DIALOGS} review"));
             if ui.add(button).clicked() {
                 queue.push_back(Message::ReviewSuggestions(post.id));
             }
         }
-        let mut accepted = Vec::new();
+        let mut accepted = None;
         for &string in &suggested {
             let can_fine = suggestions.can_answer(Answer::Fine);
             let can_wrong = suggestions.can_answer(Answer::Rejected);
             let answer = match suggestion_button(ui, string, can_fine, can_wrong) {
                 Some(SuggestionAction::Add) => {
-                    accepted.push(string);
+                    accepted = Some(string);
                     None
                 }
                 Some(SuggestionAction::Fine) => Some(Answer::Fine),
@@ -2011,9 +2037,6 @@ impl TabPosts {
                 queue.push_back(Message::AnswerTag(post.id, string.clone(), answer));
             }
         }
-        if suggested.len() > 1 && ui.small_button("add all").clicked() {
-            accepted = suggested;
-        }
         if answered > 0 {
             let text = format!("{ICON_UNDO} {answered} answered");
             if ui.small_button(text).on_hover_text("restore").clicked() {
@@ -2021,8 +2044,8 @@ impl TabPosts {
             }
         }
 
-        if !accepted.is_empty() {
-            let tags = tag_suggestions::accept(&post.tags, accepted, db);
+        if let Some(accepted) = accepted {
+            let tags = tag_suggestions::accept(&post.tags, [accepted], db);
             queue.push_back(EditDetails::SetTags(post.id, tags).into());
         }
     }
