@@ -433,6 +433,7 @@ impl TabPosts {
     fn update_suggestions(&mut self, ctx: &Context, db: &Database) {
         if self.tag_job.finished() {
             self.tag_suggestions = None;
+            self.queue.push_back(Message::RefreshView);
         }
         let suggestions = self
             .tag_suggestions
@@ -513,11 +514,13 @@ impl TabPosts {
             Message::AnswerTag(id, tag, answer) => {
                 if let Some(suggestions) = &mut self.tag_suggestions {
                     suggestions.answer(&db.post(&id).file.rel_path, tag, answer);
+                    queue.push_back(Message::RefreshView);
                 }
             }
             Message::RestoreTags(id) => {
                 if let Some(suggestions) = &mut self.tag_suggestions {
                     suggestions.restore(&db.post(&id).file.rel_path);
+                    queue.push_back(Message::RefreshView);
                 }
             }
             Message::PasteSpecies(post_id, species_text) => {
@@ -967,7 +970,7 @@ impl TabPosts {
 
     fn refresh_view(&mut self, db: &Database) {
         let state = self.save_selected();
-        self.view = self.filter.make_view(db);
+        self.view = self.filter.make_view(db, self.tag_suggestions.as_ref());
         self.view_grouped = mk_grouped_view(&self.view, db, self.filter.get_current());
         self.restore_selected(state);
     }
@@ -1472,7 +1475,8 @@ impl TabPosts {
         Panel::top(fmt!("{ID_PREFIX}-filter")).show(ui, |ui| {
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
-                    self.filter.view(ui, db, queue);
+                    self.filter
+                        .view(ui, db, self.tag_suggestions.as_ref(), queue);
 
                     ui.separator();
 
@@ -1656,9 +1660,14 @@ impl TabPosts {
                         continue;
                     }
 
-                    let resp = self
-                        .filter
-                        .render_selector(ui, db, 10.0, selector, &mut current);
+                    let resp = self.filter.render_selector(
+                        ui,
+                        db,
+                        self.tag_suggestions.as_ref(),
+                        10.0,
+                        selector,
+                        &mut current,
+                    );
 
                     if self.selector_scroll_to && *selector == self.filter.get_current() {
                         resp.inner.scroll_to_me(None);

@@ -4,6 +4,7 @@ use super::ID_PREFIX;
 use crate::file_stem;
 use crate::gui::text_size;
 use crate::search_box::SearchBox;
+use crate::tag_suggestions::TagSuggestions;
 use crate::widgets::HistoryInputAction;
 use crate::ImageCounter;
 use const_format::formatcp as fmt;
@@ -76,7 +77,13 @@ impl Filter {
         self.filter.extra
     }
 
-    pub fn view(&mut self, ui: &mut Ui, db: &Database, queue: &mut MessageQueue) {
+    pub fn view(
+        &mut self,
+        ui: &mut Ui,
+        db: &Database,
+        suggestions: Option<&TagSuggestions>,
+        queue: &mut MessageQueue,
+    ) {
         if self.icon_width == 0.0 {
             self.icon_width = text_size(ICON_CALENDAR_MONTH, ui).x;
         }
@@ -118,6 +125,7 @@ impl Filter {
                         render_selector(
                             ui,
                             db,
+                            suggestions,
                             0.0,
                             &self.filter,
                             &mut self.counters,
@@ -226,6 +234,7 @@ impl Filter {
         &mut self,
         ui: &mut Ui,
         db: &Database,
+        suggestions: Option<&TagSuggestions>,
         icon_width: f32,
         selector: &Selector,
         current: &mut Selector,
@@ -233,6 +242,7 @@ impl Filter {
         render_selector(
             ui,
             db,
+            suggestions,
             icon_width,
             &self.filter,
             &mut self.counters,
@@ -241,7 +251,11 @@ impl Filter {
         )
     }
 
-    pub fn make_view(&mut self, db: &Database) -> Vec<PostId> {
+    pub fn make_view(
+        &mut self,
+        db: &Database,
+        suggestions: Option<&TagSuggestions>,
+    ) -> Vec<PostId> {
         // Any change of the filter or the database ends up here.
         self.counters.clear();
 
@@ -250,7 +264,7 @@ impl Filter {
             .posts
             .iter()
             .filter(|post| self.filter.current.matches(&post.date))
-            .filter(|post| self.filter.matches(db, post))
+            .filter(|post| self.filter.matches(db, suggestions, post))
         {
             let stem = file_stem(&post.file.rel_path);
             let item = (post.id, (post.date, stem));
@@ -268,6 +282,7 @@ impl Filter {
 fn render_selector(
     ui: &mut Ui,
     db: &Database,
+    suggestions: Option<&TagSuggestions>,
     icon_width: f32,
     filter: &FilterState,
     counters: &mut Counters,
@@ -282,7 +297,7 @@ fn render_selector(
     let top = ui.cursor().top();
     let row = egui::Rangef::new(top, top + ui.spacing().interact_size.y);
     let count = if ui.clip_rect().y_range().intersects(row) {
-        counters.get(*selector, db, filter)
+        counters.get(*selector, db, suggestions, filter)
     } else {
         0
     };
@@ -354,11 +369,17 @@ struct Stash {
 struct Counters(HashMap<Selector, usize>);
 
 impl Counters {
-    fn get(&mut self, selector: Selector, db: &Database, filter: &FilterState) -> usize {
+    fn get(
+        &mut self,
+        selector: Selector,
+        db: &Database,
+        suggestions: Option<&TagSuggestions>,
+        filter: &FilterState,
+    ) -> usize {
         *self.0.entry(selector).or_insert_with(|| {
             db.picture_views.get(selector).map_or(0, |view| {
                 view.iter()
-                    .filter(|post_id| filter.matches(db, db.post(post_id)))
+                    .filter(|post_id| filter.matches(db, suggestions, db.post(post_id)))
                     .count()
             })
         })
@@ -403,24 +424,28 @@ pub enum TagState {
     Any,
     Empty,
     Present,
+    Suggested,
 }
 
 impl TagState {
-    pub const ALL: [Self; 3] = [Self::Any, Self::Empty, Self::Present];
+    pub const ALL: [Self; 4] = [Self::Any, Self::Empty, Self::Present, Self::Suggested];
 
     pub fn name(&self) -> &'static str {
         match self {
             Self::Any => "any",
             Self::Empty => "no tags",
             Self::Present => "has tags",
+            Self::Suggested => "has suggestions",
         }
     }
 
-    fn matches(&self, post: &Post) -> bool {
+    fn matches(&self, suggestions: Option<&TagSuggestions>, post: &Post) -> bool {
         match self {
             Self::Any => true,
             Self::Empty => post.tags.is_empty(),
             Self::Present => !post.tags.is_empty(),
+            Self::Suggested => suggestions
+                .is_some_and(|s| s.missing(&post.file.rel_path, &post.tags).next().is_some()),
         }
     }
 }
@@ -559,13 +584,13 @@ impl FilterState {
     }
 
     /// Checks all criteria but the date selector.
-    fn matches(&self, db: &Database, post: &Post) -> bool {
+    fn matches(&self, db: &Database, suggestions: Option<&TagSuggestions>, post: &Post) -> bool {
         if !self.image_state.matches(post) {
             return false;
         }
 
         if self.extra {
-            if !self.tag_state.matches(post) {
+            if !self.tag_state.matches(suggestions, post) {
                 return false;
             }
 
