@@ -3,6 +3,7 @@ mod height_cache;
 mod modal_desc;
 pub mod modal_publish;
 mod modal_species;
+mod modal_suggestions;
 mod modal_tags;
 
 mod selector_nav;
@@ -16,6 +17,8 @@ use modal_publish::Message as ModalPublishMessage;
 use modal_publish::ModalPublish;
 use modal_species::Message as ModalSpeciesMessage;
 use modal_species::ModalSpecies;
+use modal_suggestions::Message as ModalSuggestionsMessage;
+use modal_suggestions::ModalSuggestions;
 use modal_tags::Message as ModalTagsMessage;
 use modal_tags::ModalTags;
 
@@ -175,6 +178,7 @@ pub enum ModalWindow {
     ModalSpecies(Box<ModalSpecies>),
     ModalPublish(Box<ModalPublish>),
     ModalDescription(Box<ModalDescription>),
+    ModalSuggestions(Box<ModalSuggestions>),
 }
 
 impl ModalWindow {
@@ -220,11 +224,13 @@ pub enum Message {
     PasteTags(PostId, String),
     AnswerTag(PostId, String, Answer),
     RestoreTags(PostId),
+    ReviewSuggestions(PostId),
     PasteSpecies(PostId, String),
 
     ModalTags(ModalTagsMessage),
     ModalSpecies(ModalSpeciesMessage),
     ModalDescription(ModalDescriptionMessage),
+    ModalSuggestions(ModalSuggestionsMessage),
     ModalPublish(ModalPublishMessage),
     CloseModal,
     Confirm(Confirm),
@@ -465,6 +471,9 @@ impl TabPosts {
             ModalWindow::ModalDescription(window) => {
                 window.update(ui, image_cache, style, db, &mut queue);
             }
+            ModalWindow::ModalSuggestions(window) => {
+                window.update(ui, image_cache, style, db, &mut queue);
+            }
         }
 
         while let Some(msg) = queue.pop_front() {
@@ -625,6 +634,24 @@ impl TabPosts {
             }
             Message::ModalSpecies(msg) => {
                 if let ModalWindow::ModalSpecies(window) = &mut self.modal_window {
+                    window.queue.push_back(msg);
+                }
+            }
+            Message::ReviewSuggestions(id) => {
+                assert!(self.modal_window.is_none());
+                if let Some(suggestions) = &self.tag_suggestions {
+                    let post = db.post(&id);
+                    let tags = suggestions
+                        .missing(&post.file.rel_path, &post.tags)
+                        .cloned()
+                        .collect();
+                    let window =
+                        ModalSuggestions::new(id, tags, |answer| suggestions.can_answer(answer));
+                    self.modal_window = ModalWindow::ModalSuggestions(Box::new(window));
+                }
+            }
+            Message::ModalSuggestions(msg) => {
+                if let ModalWindow::ModalSuggestions(window) = &mut self.modal_window {
                     window.queue.push_back(msg);
                 }
             }
@@ -1262,6 +1289,7 @@ impl TabPosts {
             ModalWindow::ModalTags(window) => window.try_close(),
             ModalWindow::ModalPublish(window) => window.try_close(),
             ModalWindow::ModalDescription(window) => window.try_close(),
+            ModalWindow::ModalSuggestions(window) => window.try_close(),
             ModalWindow::None => (),
         }
     }
@@ -1272,6 +1300,7 @@ impl TabPosts {
             ModalWindow::ModalTags(window) => &window.keyboard_mapping,
             ModalWindow::ModalPublish(window) => &window.keyboard_mapping,
             ModalWindow::ModalDescription(window) => &window.keyboard_mapping,
+            ModalWindow::ModalSuggestions(window) => &window.keyboard_mapping,
             ModalWindow::None => {
                 if self.fullscreen.enabled {
                     &self.fullscreen_keyboard_mapping
@@ -1957,6 +1986,12 @@ impl TabPosts {
         }
 
         ui.weak("suggested:");
+        if !suggested.is_empty() {
+            let button = Button::new(fmt!("{ICON_DIALOGS} review")).small();
+            if ui.add(button).clicked() {
+                queue.push_back(Message::ReviewSuggestions(post.id));
+            }
+        }
         let mut accepted = Vec::new();
         for &string in &suggested {
             let button = Button::new(format!("+ {string}")).small();

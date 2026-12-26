@@ -12,6 +12,8 @@ Each suggestion has three answers:
 - the check mark: the tag fits, but is not added. Saved in `tag-fine.toml`.
 - the cross: the tag is wrong. Saved in `tag-rejected.toml`.
 
+"Review" opens a window which answers all suggestions of a post at once.
+
 The last two are saved at once, next to the database, and such tags are not
 suggested again. The next run learns from them. Ignored suggestions of an
 untagged post teach nothing; a tagged post counts as not having the tags it
