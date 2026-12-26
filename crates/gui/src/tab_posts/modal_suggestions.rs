@@ -14,6 +14,9 @@ use crate::tab_posts::Message as TabMessage;
 use crate::tab_posts::MessageQueue as TabMessageQueue;
 use crate::tag_suggestions;
 use crate::tag_suggestions::Answer;
+use crate::widgets::CORRECT_COLOR;
+use crate::widgets::FINE_COLOR;
+use crate::widgets::WRONG_COLOR;
 use const_format::formatcp as fmt;
 use db::edit_details::EditDetails;
 use db::Database;
@@ -32,10 +35,6 @@ use egui::Ui;
 use std::collections::VecDeque;
 
 const ID_PREFIX: &str = "post-suggestions";
-
-const WRONG_COLOR: Color32 = Color32::from_rgb(0xb2, 0x22, 0x22);
-const FINE_COLOR: Color32 = Color32::from_rgb(0x36, 0x64, 0x8b);
-const CORRECT_COLOR: Color32 = Color32::DARK_GREEN;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {

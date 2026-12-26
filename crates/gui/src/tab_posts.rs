@@ -50,7 +50,9 @@ use crate::widgets::checkmark;
 use crate::widgets::clickable_label_button;
 use crate::widgets::filled_label;
 use crate::widgets::label_button;
+use crate::widgets::suggestion_button;
 use crate::widgets::HistoryInputAction;
+use crate::widgets::SuggestionAction;
 use const_format::formatcp as fmt;
 use db::edit_details::EditDetails;
 use db::Database;
@@ -1994,23 +1996,19 @@ impl TabPosts {
         }
         let mut accepted = Vec::new();
         for &string in &suggested {
-            let button = Button::new(format!("+ {string}")).small();
-            if ui.add(button).on_hover_text("add this tag").clicked() {
-                accepted.push(string);
-            }
-            for (answer, icon, hover) in [
-                (Answer::Fine, ICON_CHECK, "fits, but don't add it"),
-                (Answer::Rejected, ICON_CLOSE, "is wrong"),
-            ] {
-                if !suggestions.can_answer(answer) {
-                    continue;
+            let can_fine = suggestions.can_answer(Answer::Fine);
+            let can_wrong = suggestions.can_answer(Answer::Rejected);
+            let answer = match suggestion_button(ui, string, can_fine, can_wrong) {
+                Some(SuggestionAction::Add) => {
+                    accepted.push(string);
+                    None
                 }
-                let button = Button::new(icon).small();
-                let hover = format!("{string} {hover}");
-                if ui.add(button).on_hover_text(hover).clicked() {
-                    let message = Message::AnswerTag(post.id, string.clone(), answer);
-                    queue.push_back(message);
-                }
+                Some(SuggestionAction::Fine) => Some(Answer::Fine),
+                Some(SuggestionAction::Wrong) => Some(Answer::Rejected),
+                None => None,
+            };
+            if let Some(answer) = answer {
+                queue.push_back(Message::AnswerTag(post.id, string.clone(), answer));
             }
         }
         if suggested.len() > 1 && ui.small_button("add all").clicked() {

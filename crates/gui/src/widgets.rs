@@ -4,6 +4,7 @@ mod filled_label;
 mod history_input;
 mod label_button;
 mod shortcut;
+mod suggestion_button;
 mod tag_button;
 
 pub use checkmark::checkmark;
@@ -14,5 +15,10 @@ pub use history_input::HistoryInputAction;
 pub use label_button::clickable_label_button;
 pub use label_button::label_button;
 pub use shortcut::Shortcut;
+pub use suggestion_button::suggestion_button;
+pub use suggestion_button::SuggestionAction;
+pub use suggestion_button::CORRECT_COLOR;
+pub use suggestion_button::FINE_COLOR;
+pub use suggestion_button::WRONG_COLOR;
 pub use tag_button::tag_button;
 pub use tag_button::tag_button_draggable;
