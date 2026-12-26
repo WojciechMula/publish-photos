@@ -25,6 +25,7 @@ mod tab_posts;
 mod tab_species;
 mod tab_tag_groups;
 mod tab_tag_translations;
+mod tag_job;
 mod tag_suggestions;
 mod widgets;
 

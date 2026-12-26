@@ -39,6 +39,7 @@ use crate::keyboard::KeyboardMapping;
 use crate::labels::LabelEntry;
 use crate::style::Style;
 use crate::tab_species::Message as TabSpeciesMessage;
+use crate::tag_job::TagJob;
 use crate::tag_suggestions;
 use crate::tag_suggestions::Answer;
 use crate::tag_suggestions::TagSuggestions;
@@ -109,6 +110,9 @@ pub struct TabPosts {
     post_version: u64,
     /// Loaded on the first frame, once the database directory is known.
     tag_suggestions: Option<TagSuggestions>,
+    tag_job: TagJob,
+    /// Number of posts when we looked for new pictures for the last time.
+    tag_job_posts: usize,
     species_version: u64,
     view: Vec<PostId>,
     view_grouped: GroupedView,
@@ -338,6 +342,8 @@ impl TabPosts {
             grid_columns: 1,
             post_version: u64::MAX,
             tag_suggestions: None,
+            tag_job: TagJob::default(),
+            tag_job_posts: 0,
             species_version: u64::MAX,
             filter: Filter::default(),
             queue,
@@ -392,8 +398,7 @@ impl TabPosts {
 
     pub fn logic(&mut self, ctx: &Context, db: &mut Database, main_queue: &mut MainMessageQueue) {
         db.refresh_caches();
-        self.tag_suggestions
-            .get_or_insert_with(|| TagSuggestions::load(&db.rootdir));
+        self.update_suggestions(ctx, db);
         if (self.post_version, self.species_version)
             != (db.current_version.posts, db.current_version.species)
         {
@@ -411,6 +416,27 @@ impl TabPosts {
         }
 
         self.queue = queue;
+    }
+
+    /// Loads the suggestions and has new pictures classified.
+    fn update_suggestions(&mut self, ctx: &Context, db: &Database) {
+        if self.tag_job.finished() {
+            self.tag_suggestions = None;
+        }
+        let suggestions = self
+            .tag_suggestions
+            .get_or_insert_with(|| TagSuggestions::load(&db.rootdir));
+
+        // posts appear on startup and when the database is refreshed
+        if !self.tag_job.is_running() && self.tag_job_posts != db.posts.iter().count() {
+            self.tag_job_posts = db.posts.iter().count();
+            let new = db
+                .posts
+                .iter()
+                .map(|post| post.file.rel_path.as_path())
+                .filter(|path| !suggestions.is_classified(path));
+            self.tag_job.start(ctx, &db.rootdir, new);
+        }
     }
 
     pub fn update(
@@ -1924,6 +1950,9 @@ impl TabPosts {
             .collect();
         let answered = suggestions.answered_count(&post.file.rel_path);
         if suggested.is_empty() && answered == 0 {
+            if self.tag_job.is_pending(&post.file.rel_path) {
+                ui.weak("looking for suggestions…");
+            }
             return;
         }
 

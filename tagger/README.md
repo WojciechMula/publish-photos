@@ -27,13 +27,17 @@ Then, offline:
 
     tagger/.venv/bin/python tagger/suggest.py ~/000-photos/db.toml
 
-Run it again after adding pictures (save the database first), or after tagging
-more posts, then restart the GUI.
+A full run trains the classifier, saves it, and classifies all pictures. Run it
+again after tagging or answering more posts, then restart the GUI.
+
+New pictures need no action: at startup and after a database refresh the GUI
+runs `suggest.py --new` in the background, which classifies them with the saved
+classifier.
 
 The model itself is pretrained by OpenAI and never changes. On each run a small
 classifier is trained on top of it from the tagged posts. Some tags only compare
 the picture with a description; see `CONCEPTS` in `suggest.py`, where new tags
 can be added.
 
-Files kept in `~/.local/share/photos-tagger/`: the model and the cached picture
-vectors.
+Files kept in `~/.local/share/photos-tagger/`: the model, the classifier and
+the cached picture vectors.

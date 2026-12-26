@@ -122,6 +122,11 @@ impl TagSuggestions {
         }
     }
 
+    /// Whether the script has seen the picture, even if it suggested nothing.
+    pub fn is_classified(&self, rel_path: &Path) -> bool {
+        self.suggested.suggestions.contains_key(rel_path)
+    }
+
     /// Suggested tags for the picture which are neither among `tags` nor
     /// answered already.
     pub fn missing<'a>(
