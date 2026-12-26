@@ -2,16 +2,17 @@
 """Suggests tags for pictures using CLIP, locally.
 
 Reads the database and writes tag-suggestions.toml next to it; the database
-itself is not modified. See README.md.
+itself is not modified. Learns also from tag-fine.toml and
+tag-rejected.toml. See README.md.
 """
 
 import argparse
 import json
 import os
 import pathlib
-import random
 import sys
 import tomllib
+import zlib
 
 MODEL_ID = "openai/clip-vit-base-patch32"
 HOME = pathlib.Path(os.environ.get("XDG_DATA_HOME", pathlib.Path.home() / ".local/share"))
@@ -42,6 +43,8 @@ CONCEPTS = {
 # Similarity above which "landscape" is suggested: there are too few tagged
 # examples to derive it.
 LANDSCAPE_THRESHOLD = 0.265
+# How much more a rejected suggestion counts than a tag which is just missing.
+REJECTED_WEIGHT = 3
 
 
 def download():
@@ -120,17 +123,16 @@ def embed(root, paths, model, processor):
     return known, torch.from_numpy(np.stack([cache[p][1] for p in known]))
 
 
-def best_threshold(scores, truth):
+def best_threshold(scores, truth, weight):
     """Threshold which maximizes F1."""
-    import torch
-
     order = scores.argsort(descending=True)
-    hits = truth[order].cumsum(0)
-    f1 = 2 * hits / (torch.arange(1, len(truth) + 1) + truth.sum())
+    hits = (truth * weight)[order].cumsum(0)
+    f1 = 2 * hits / (weight[order].cumsum(0) + (truth * weight).sum())
     return float(scores[order][f1.argmax()])
 
 
-def train(x, y):
+def train(x, y, weight):
+    """Logistic regression; examples of zero weight are ignored."""
     import torch
 
     torch.manual_seed(0)
@@ -139,7 +141,8 @@ def train(x, y):
     for _ in range(400):
         optimizer.zero_grad()
         loss = torch.nn.functional.binary_cross_entropy_with_logits(linear(x * 10), y, reduction="none")
-        (loss.mean(0).sum() + 0.001 * linear.weight.pow(2).sum()).backward()
+        loss = (loss * weight).sum(0) / weight.sum(0).clamp(min=1)
+        (loss.sum() + 0.001 * linear.weight.pow(2).sum()).backward()
         optimizer.step()
 
     def predict(z):
@@ -149,7 +152,7 @@ def train(x, y):
     return predict
 
 
-def classify(x, text_scores, tags, days):
+def classify(x, text_scores, tags, days, fine, rejected):
     """Returns a matrix of booleans: picture x concept."""
     import torch
 
@@ -157,30 +160,45 @@ def classify(x, text_scores, tags, days):
     y = torch.tensor([[float(bool(set(CONCEPTS[n][0]) & t)) for n in names] for t in tags])
     tagged = [i for i, t in enumerate(tags) if t]
 
+    # A tagged post says "no" to every tag it lacks. A rejected suggestion says
+    # it louder, and it says nothing about other tags of an untagged post.
+    weight = torch.zeros(len(tags), len(names))
+    weight[tagged] = 1
+    # A tag which fits, but was not added, is a "yes" nevertheless.
+    for i, accepted in enumerate(fine):
+        for j, name in enumerate(names):
+            if name in accepted:
+                y[i, j] = weight[i, j] = 1
+    for i, rejections in enumerate(rejected):
+        for j, name in enumerate(names):
+            if name in rejections and not y[i, j]:
+                weight[i, j] = REJECTED_WEIGHT
+    used = [i for i in range(len(tags)) if weight[i].any()]
+
     # Thresholds come from scores of pictures not seen during training. Pictures
     # from the same day are near duplicates, so they are held out together.
-    order = sorted({days[i] for i in tagged})
-    random.Random(1).shuffle(order)
-    fold_of = {day: k % 5 for k, day in enumerate(order)}
+    # A day keeps its group between runs, so new answers about one tag do not
+    # reshuffle the others.
+    fold_of = {day: zlib.crc32(day.encode()) % 5 for day in days}
     held_out = torch.zeros(len(tags), len(names))
     for fold in range(5):
-        test = [i for i in tagged if fold_of[days[i]] == fold]
-        rest = [i for i in tagged if fold_of[days[i]] != fold]
+        test = [i for i in used if fold_of[days[i]] == fold]
+        rest = [i for i in used if fold_of[days[i]] != fold]
         if test and rest:
-            held_out[test] = train(x[rest], y[rest])(x[test])
-    trained = train(x[tagged], y[tagged])(x) if tagged else None
+            held_out[test] = train(x[rest], y[rest], weight[rest])(x[test])
+    trained = train(x[used], y[used], weight[used])(x) if used else None
 
     result = torch.zeros(len(tags), len(names), dtype=torch.bool)
     for j, name in enumerate(names):
         method = CONCEPTS[name][2]
         if method == "fixed":
             result[:, j] = text_scores[:, j] >= LANDSCAPE_THRESHOLD
-        elif y[tagged, j].sum() < 20:
+        elif y[used, j].sum() < 20:
             print(f"{name}: fewer than 20 tagged posts, skipped")
         elif method == "trained":
-            result[:, j] = trained[:, j] >= best_threshold(held_out[tagged, j], y[tagged, j])
+            result[:, j] = trained[:, j] >= best_threshold(held_out[used, j], y[used, j], weight[used, j])
         else:
-            result[:, j] = text_scores[:, j] >= best_threshold(text_scores[tagged, j], y[tagged, j])
+            result[:, j] = text_scores[:, j] >= best_threshold(text_scores[used, j], y[used, j], weight[used, j])
     return result
 
 
@@ -208,6 +226,15 @@ def main():
     tags = {p["file"]["rel_path"]: set(p.get("tags", [])) for p in posts}
     paths = [p for p in tags if (root / p).is_file()]
 
+    def answers(kind):
+        path = root / f"tag-{kind}.toml"
+        if not path.is_file():
+            return {}
+        with open(path, "rb") as file:
+            return tomllib.load(file)[kind]
+
+    fine, rejected = answers("fine"), answers("rejected")
+
     model, processor = load_model()
     paths, x = embed(root, paths, model, processor)
     with torch.inference_mode():
@@ -216,13 +243,18 @@ def main():
         text_scores = x @ normalized(model.get_text_features(**inputs)).T
 
     days = [str(pathlib.PurePath(p).parent) for p in paths]
-    result = classify(x, text_scores, [tags[p] for p in paths], days)
+    result = classify(x, text_scores, [tags[p] for p in paths], days, 
+        [set(fine.get(p, [])) for p in paths], [set(rejected.get(p, [])) for p in paths])
 
     lines = ["# generated by tagger/suggest.py", "[suggestions]"]
     count = 0
     for path, row in zip(paths, result.tolist()):
         # only what the post does not have yet
-        new = [n for n, hit in zip(CONCEPTS, row) if hit and not set(CONCEPTS[n][0]) & tags[path]]
+        new = [
+            n
+            for n, hit in zip(CONCEPTS, row)
+            if hit and not set(CONCEPTS[n][0]) & tags[path] and n not in fine.get(path, []) and n not in rejected.get(path, [])
+        ]
         if new:
             # JSON strings and arrays of strings are valid TOML
             lines.append(f"{json.dumps(path)} = {json.dumps(new)}")

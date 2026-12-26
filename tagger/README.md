@@ -5,6 +5,18 @@
 The GUI shows the suggestions after the tags of a post, where a click accepts
 them (and it can be undone).
 
+Each suggestion has three answers:
+
+- `+ tag` adds it to the post. It is learnt as any other tag, once the database
+  is saved.
+- the check mark: the tag fits, but is not added. Saved in `tag-fine.toml`.
+- the cross: the tag is wrong. Saved in `tag-rejected.toml`.
+
+The last two are saved at once, next to the database, and such tags are not
+suggested again. The next run learns from them. Ignored suggestions of an
+untagged post teach nothing; a tagged post counts as not having the tags it
+lacks.
+
 Everything runs on this machine. The internet is needed only for the setup:
 
     python3 -m venv tagger/.venv

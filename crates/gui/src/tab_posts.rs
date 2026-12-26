@@ -40,6 +40,7 @@ use crate::labels::LabelEntry;
 use crate::style::Style;
 use crate::tab_species::Message as TabSpeciesMessage;
 use crate::tag_suggestions;
+use crate::tag_suggestions::Answer;
 use crate::tag_suggestions::TagSuggestions;
 use crate::widgets::checkmark;
 use crate::widgets::clickable_label_button;
@@ -213,6 +214,8 @@ pub enum Message {
     },
     EditDetails(Vec<EditDetails>),
     PasteTags(PostId, String),
+    AnswerTag(PostId, String, Answer),
+    RestoreTags(PostId),
     PasteSpecies(PostId, String),
 
     ModalTags(ModalTagsMessage),
@@ -466,6 +469,16 @@ impl TabPosts {
                 let edit_details = EditDetails::SetTags(post_id, tags);
 
                 main_queue.push_back(edit_details.into());
+            }
+            Message::AnswerTag(id, tag, answer) => {
+                if let Some(suggestions) = &mut self.tag_suggestions {
+                    suggestions.answer(&db.post(&id).file.rel_path, tag, answer);
+                }
+            }
+            Message::RestoreTags(id) => {
+                if let Some(suggestions) = &mut self.tag_suggestions {
+                    suggestions.restore(&db.post(&id).file.rel_path);
+                }
             }
             Message::PasteSpecies(post_id, species_text) => {
                 if let Ok(species_id) = SpeciesId::try_from(species_text) {
@@ -1909,7 +1922,8 @@ impl TabPosts {
         let suggested: Vec<&String> = suggestions
             .missing(&post.file.rel_path, &post.tags)
             .collect();
-        if suggested.is_empty() {
+        let answered = suggestions.answered_count(&post.file.rel_path);
+        if suggested.is_empty() && answered == 0 {
             return;
         }
 
@@ -1920,9 +1934,29 @@ impl TabPosts {
             if ui.add(button).on_hover_text("add this tag").clicked() {
                 accepted.push(string);
             }
+            for (answer, icon, hover) in [
+                (Answer::Fine, ICON_CHECK, "fits, but don't add it"),
+                (Answer::Rejected, ICON_CLOSE, "is wrong"),
+            ] {
+                if !suggestions.can_answer(answer) {
+                    continue;
+                }
+                let button = Button::new(icon).small();
+                let hover = format!("{string} {hover}");
+                if ui.add(button).on_hover_text(hover).clicked() {
+                    let message = Message::AnswerTag(post.id, string.clone(), answer);
+                    queue.push_back(message);
+                }
+            }
         }
         if suggested.len() > 1 && ui.small_button("add all").clicked() {
             accepted = suggested;
+        }
+        if answered > 0 {
+            let text = format!("{ICON_UNDO} {answered} answered");
+            if ui.small_button(text).on_hover_text("restore").clicked() {
+                queue.push_back(Message::RestoreTags(post.id));
+            }
         }
 
         if !accepted.is_empty() {
